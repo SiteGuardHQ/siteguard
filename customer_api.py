@@ -70,3 +70,37 @@ def history(request: Request, response: Response):
         raise HTTPException(401, "Unauthorized")
     response.headers["Cache-Control"] = "no-store"
     return {"snapshots": records}
+
+
+from customer_sites import add_site, list_sites, remove_site
+
+class Website(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+@router.get("/sites")
+def websites(request: Request, response: Response):
+    try:
+        sites = list_sites(path(), request.cookies.get(COOKIE))
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    return {"sites": sites}
+
+@router.post("/sites", dependencies=[Depends(origin_check)])
+def website_add(body: Website, request: Request):
+    try:
+        return {"id": add_site(path(), request.cookies.get(COOKIE), body.url)}
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    except (ValueError, sqlite3.IntegrityError):
+        raise HTTPException(400, "Invalid, duplicate or over-limit website")
+
+@router.delete("/sites/{site_id}", dependencies=[Depends(origin_check)])
+def website_remove(site_id: str, request: Request):
+    try:
+        removed = remove_site(path(), request.cookies.get(COOKIE), site_id)
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    if not removed:
+        raise HTTPException(404, "Website not found")
+    return {"status": "removed"}
