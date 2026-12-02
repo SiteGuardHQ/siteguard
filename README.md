@@ -37,10 +37,14 @@ To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHO
 
 Install optional API dependencies with `python -m pip install -r requirements.txt`. Run `python siteguard.py` to populate the local SQLite database, then start `python -m uvicorn api:app --host 127.0.0.1 --port 8000`. Open http://127.0.0.1:8000/docs for interactive API documentation. The API is read-only and unauthenticated; do not expose it publicly. SQLite persists locally, not across GitHub-hosted runs. The CLI itself still requires no third-party dependencies.
 
+## Local dashboard
+
+With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. Refresh to load the latest stored snapshot. The dashboard is local-only and has no authentication. Do not expose it publicly.
+
 ## Roadmap
 
 - Persistent hosted history, incident deduplication and email notifications
-- Web dashboard and authenticated hosted API
+- Authenticated hosted API and dashboard
 - Optional hosted monitoring service
 
 The current version is a CLI prototype, not a production SaaS platform.
