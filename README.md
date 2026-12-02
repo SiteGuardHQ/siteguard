@@ -18,6 +18,7 @@ Requires Python 3.10 or newer. No third-party dependencies.
 git clone https://github.com/SiteGuardHQ/siteguard.git
 cd siteguard
 python siteguard.py
+python -m pip install -r requirements.txt httpx
 python -m unittest discover -s tests
 ```
 
@@ -40,6 +41,10 @@ Install optional API dependencies with `python -m pip install -r requirements.tx
 ## Local dashboard
 
 With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. Refresh to load the latest stored snapshot. The dashboard is local-only and has no authentication. Do not expose it publicly.
+
+## Docker quick start
+
+Install Docker with Compose, then run `docker compose up --build -d` from the repository root. Open http://127.0.0.1:3000. The monitor runs immediately and waits 15 minutes between runs; a named volume preserves data. Stop with `docker compose down` (do not add `-v` unless you want to delete history). The services are bound to localhost and are not suitable for public deployment without authentication.
 
 ## Roadmap
 
