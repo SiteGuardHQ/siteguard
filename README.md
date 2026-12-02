@@ -27,9 +27,15 @@ Edit `sites.json` to list HTTP(S) URLs you are authorized to monitor. Results ar
 
 The workflow requests checks every 15 minutes and supports manual runs. Download the JSON report from the workflow artifacts. Scheduled runs can be delayed or disabled by GitHub; this is not an SLA-backed monitoring service.
 
+## History and alerts
+
+Local runs append snapshots to `history.jsonl`. GitHub-hosted runs start fresh and upload individual snapshots as artifacts; there is no persistent hosted database yet. Do not put credentials or private URLs in public configuration or reports.
+
+To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHOOK_URL` with a Discord webhook URL. Scheduled and manually triggered runs send alerts for unhealthy checks and certificate warnings. Alerts repeat on each affected run; incident deduplication is not implemented yet. Local runs can use the same environment variable.
+
 ## Roadmap
 
-- Incident history and notifications
+- Persistent hosted history, incident deduplication and email notifications
 - FastAPI backend and web dashboard
 - Optional hosted monitoring service
 
