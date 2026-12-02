@@ -33,10 +33,14 @@ Local runs append snapshots to `history.jsonl`. GitHub-hosted runs start fresh a
 
 To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHOOK_URL` with a Discord webhook URL. Scheduled and manually triggered runs send alerts for unhealthy checks and certificate warnings. Alerts repeat on each affected run; incident deduplication is not implemented yet. Local runs can use the same environment variable.
 
+## Local API
+
+Install optional API dependencies with `python -m pip install -r requirements.txt`. Run `python siteguard.py` to populate the local SQLite database, then start `python -m uvicorn api:app --host 127.0.0.1 --port 8000`. Open http://127.0.0.1:8000/docs for interactive API documentation. The API is read-only and unauthenticated; do not expose it publicly. SQLite persists locally, not across GitHub-hosted runs. The CLI itself still requires no third-party dependencies.
+
 ## Roadmap
 
 - Persistent hosted history, incident deduplication and email notifications
-- FastAPI backend and web dashboard
+- Web dashboard and authenticated hosted API
 - Optional hosted monitoring service
 
 The current version is a CLI prototype, not a production SaaS platform.
