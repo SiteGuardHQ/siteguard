@@ -38,3 +38,6 @@ def summary():
     results = records[0]["results"] if records else []
     healthy = sum(bool(item["healthy"]) for item in results)
     return {"total": len(results), "healthy": healthy, "unhealthy": len(results)-healthy, "checked_at": records[0]["checked_at"] if records else None}
+
+from customer_api import router as customer_router
+app.include_router(customer_router)
