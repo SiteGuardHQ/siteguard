@@ -4,6 +4,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from accounts import authenticate, create_account
+from rate_limits import allow_attempt
 from sessions import create_session, revoke_session, session_account, SESSION_SECONDS
 from workspaces import read_workspace_history
 
@@ -30,6 +31,8 @@ class Credentials(BaseModel):
 def register(body: Credentials):
     if os.getenv("SITEGUARD_REGISTRATION") != "1":
         raise HTTPException(403, "Registration disabled")
+    if not allow_attempt(path(), "register", body.email):
+        raise HTTPException(429, "Too many attempts", headers={"Retry-After": "900"})
     try:
         create_account(path(), body.email, body.password)
     except (ValueError, sqlite3.IntegrityError):
@@ -38,6 +41,8 @@ def register(body: Credentials):
 
 @router.post("/login", dependencies=[Depends(origin_check)])
 def login(body: Credentials, request: Request, response: Response):
+    if not allow_attempt(path(), "login", body.email):
+        raise HTTPException(429, "Too many attempts", headers={"Retry-After": "900"})
     account = authenticate(path(), body.email, body.password)
     if not account:
         raise HTTPException(401, "Invalid credentials")
