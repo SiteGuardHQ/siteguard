@@ -10,10 +10,25 @@ export default function Customer(){
  const [busy,setBusy]=useState(false);
  const [signedIn,setSignedIn]=useState(false);
  const [count,setCount]=useState(0);
+ const [sites,setSites]=useState<{id:string,url:string}[]>([]);
+ const [url,setUrl]=useState("");
+ async function loadSites(){
+  const r=await fetch("/api/customer/sites",{cache:"no-store"});
+  if(!r.ok){setSites([]);throw new Error("Unable to load websites.");}
+  setSites((await r.json()).sites);
+ }
+ async function changeSite(id?:string){
+  setBusy(true);setMessage("");
+  try{
+   const r=await fetch("/api/customer/sites"+(id?"/"+id:""),id?{method:"DELETE"}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+   if(!r.ok)throw new Error("Unable to save change. Check your session, URL and quota.");
+   setUrl("");await loadSites();
+  }catch(e){setMessage(e instanceof Error?e.message:"Request failed.");}finally{setBusy(false);}
+ }
  async function load(){
   const r=await fetch("/api/customer/history",{cache:"no-store"});
-  if(r.ok){const data=await r.json();setCount(data.snapshots.length);setSignedIn(true);}
-  else if(r.status===401)setSignedIn(false);
+  if(r.ok){const data=await r.json();setCount(data.snapshots.length);setSignedIn(true);await loadSites();}
+  else if(r.status===401){setSignedIn(false);setSites([]);}
  }
  useEffect(()=>{void load().catch(()=>{});},[]);
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -27,7 +42,7 @@ export default function Customer(){
   }catch(e){setMessage(e instanceof Error?e.message:"Request failed.");}finally{setBusy(false);}
  }
  async function logout(){
-  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setCount(0);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}
+  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setCount(0);setSites([]);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}
  }
- return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Stored monitoring snapshots: {count}</p><button className="refresh" onClick={()=>void logout()}>Sign out</button></>:<form onSubmit={submit} style={{display:"grid",gap:12}}><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type={show?"text":"password"} autoComplete={mode==="login"?"current-password":"new-password"} minLength={12} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show password</label><button className="refresh" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Register"}</button><button type="button" className="refresh" onClick={()=>{setMode(mode==="login"?"register":"login");setPassword("");setMessage("");}}>{mode==="login"?"Create an account":"Back to sign in"}</button></form>}{message&&<p role="status">{message}</p>}</section><footer>Experimental customer access · HTTPS required</footer></main>;
+ return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Stored monitoring snapshots: {count}</p><h2>Saved websites ({sites.length}/5)</h2><p>Automatic monitoring is not enabled yet.</p><form onSubmit={e=>{e.preventDefault();void changeSite();}} style={{display:"grid",gap:8}}><label htmlFor="site-url">Website URL</label><input id="site-url" type="url" required maxLength={2048} placeholder="https://example.com" value={url} onChange={e=>setUrl(e.target.value)}/><button className="refresh" disabled={busy||sites.length>=5}>Add website</button></form><ul>{sites.map(site=><li key={site.id} style={{overflowWrap:"anywhere",margin:"12px 0"}}>{site.url} — Saved <button className="refresh" disabled={busy} onClick={()=>void changeSite(site.id)}>Remove</button></li>)}</ul><button className="refresh" disabled={busy} onClick={()=>void logout()}>Sign out</button></>:<form onSubmit={submit} style={{display:"grid",gap:12}}><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type={show?"text":"password"} autoComplete={mode==="login"?"current-password":"new-password"} minLength={12} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show password</label><button className="refresh" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Register"}</button><button type="button" className="refresh" onClick={()=>{setMode(mode==="login"?"register":"login");setPassword("");setMessage("");}}>{mode==="login"?"Create an account":"Back to sign in"}</button></form>}{message&&<p role="status">{message}</p>}</section><footer>Experimental customer access · HTTPS required</footer></main>;
 }
