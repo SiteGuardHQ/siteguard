@@ -3,8 +3,13 @@ services:
     build: .
     environment:
       SITEGUARD_API_TOKEN: ${SITEGUARD_API_TOKEN:?Set API token in .env}
+      SITEGUARD_CUSTOMER_API: ${SITEGUARD_CUSTOMER_API:-0}
+      SITEGUARD_REGISTRATION: ${SITEGUARD_REGISTRATION:-0}
+      SITEGUARD_CUSTOMER_ORIGIN: ${SITEGUARD_CUSTOMER_ORIGIN:-}
+      SITEGUARD_ACCOUNTS_DB: /accounts/accounts.db
     volumes:
       - monitoring:/data
+      - accounts:/accounts
     ports:
       - "127.0.0.1:8000:8000"
   monitor:
@@ -20,6 +25,7 @@ services:
     build: ./dashboard
     environment:
       SITEGUARD_API_URL: http://api:8000
+      SITEGUARD_CUSTOMER_ORIGIN: ${SITEGUARD_CUSTOMER_ORIGIN:-}
       SITEGUARD_API_TOKEN: ${SITEGUARD_API_TOKEN:?Set API token in .env}
       SITEGUARD_OWNER_PASSWORD: ${SITEGUARD_OWNER_PASSWORD:?Set owner password in .env}
     ports:
@@ -28,3 +34,4 @@ services:
       - api
 volumes:
   monitoring:
+  accounts:
