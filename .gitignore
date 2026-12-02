@@ -225,3 +225,9 @@ __marimo__/
 # SiteGuard generated reports
 report.json
 history.jsonl
+
+# Local SQLite storage
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
