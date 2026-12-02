@@ -5,6 +5,7 @@ Open-source HTTP availability monitoring by SiteGuardHQ.
 ## Current features
 
 - HTTP status and availability checks
+- TLS certificate validation and expiry warnings (30 days)
 - Response time measurements
 - JSON reports and failure exit codes
 - Automated checks and unit tests with GitHub Actions
@@ -28,7 +29,6 @@ The workflow requests checks every 15 minutes and supports manual runs. Download
 
 ## Roadmap
 
-- SSL certificate expiry checks
 - Incident history and notifications
 - FastAPI backend and web dashboard
 - Optional hosted monitoring service
