@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SiteGuard generated reports
+report.json
+history.jsonl
