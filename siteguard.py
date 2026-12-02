@@ -1,0 +1,37 @@
+"""SiteGuard HTTP availability monitor."""
+import argparse
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+
+def check(url, timeout=10):
+    started = time.monotonic()
+    status, error = None, None
+    try:
+        with urlopen(Request(url, headers={"User-Agent": "SiteGuard/0.1"}), timeout=timeout) as response:
+            status = response.status
+    except HTTPError as exc:
+        status, error = exc.code, str(exc)
+    except (URLError, OSError, ValueError) as exc:
+        error = str(exc)
+    return {"url": url, "status": status, "response_ms": round((time.monotonic()-started)*1000), "healthy": status is not None and 200 <= status < 400, "error": error}
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="sites.json")
+    parser.add_argument("--output", default="report.json")
+    args = parser.parse_args()
+    urls = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    if not isinstance(urls, list) or not urls or any(not isinstance(u, str) or not u.startswith(("https://", "http://")) for u in urls):
+        parser.error("Expected a nonempty JSON list of HTTP(S) URLs")
+    results = [check(url) for url in urls]
+    report = {"checked_at": datetime.now(timezone.utc).isoformat(), "results": results}
+    Path(args.output).write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    return 0 if all(r["healthy"] for r in results) else 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
