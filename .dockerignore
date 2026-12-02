@@ -1,0 +1,7 @@
+.git
+*.db*
+report.json
+history.jsonl
+dashboard
+__pycache__
+.env*
