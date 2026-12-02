@@ -231,3 +231,8 @@ history.jsonl
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Next.js dashboard
+/dashboard/node_modules/
+/dashboard/.next/
+/dashboard/next-env.d.ts
