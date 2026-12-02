@@ -36,15 +36,15 @@ To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHO
 
 ## Local API
 
-Install optional API dependencies with `python -m pip install -r requirements.txt`. Run `python siteguard.py` to populate the local SQLite database, then start `python -m uvicorn api:app --host 127.0.0.1 --port 8000`. Open http://127.0.0.1:8000/docs for interactive API documentation. The API is read-only and unauthenticated; do not expose it publicly. SQLite persists locally, not across GitHub-hosted runs. The CLI itself still requires no third-party dependencies.
+Install optional API dependencies with `python -m pip install -r requirements.txt`. Run `python siteguard.py` to populate the local SQLite database, then start `python -m uvicorn api:app --host 127.0.0.1 --port 8000`. Open http://127.0.0.1:8000/docs for interactive API documentation. The API requires SITEGUARD_API_TOKEN (at least 32 characters) in its environment. Use the Bearer authorization scheme. Do not expose it publicly. SQLite persists locally, not across GitHub-hosted runs. The CLI itself still requires no third-party dependencies.
 
 ## Local dashboard
 
-With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. The dashboard refreshes every 30 seconds and supports website search, health filters, response-time history and sampled availability across up to 100 snapshots. Observed incidents are healthy-to-unhealthy transitions, not a complete incident log. The dashboard is local-only and has no authentication. Do not expose it publicly.
+With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. The dashboard refreshes every 30 seconds and supports website search, health filters, response-time history and sampled availability across up to 100 snapshots. Observed incidents are healthy-to-unhealthy transitions, not a complete incident log. The dashboard data route requires HTTP Basic credentials (username owner, password from SITEGUARD_OWNER_PASSWORD, at least 20 characters). Set both SITEGUARD_API_TOKEN and SITEGUARD_OWNER_PASSWORD in the dashboard process environment. Do not expose it publicly.
 
 ## Docker quick start
 
-Install Docker with Compose, then run `docker compose up --build -d` from the repository root. Open http://127.0.0.1:3000. The monitor runs immediately and waits 15 minutes between runs; a named volume preserves data. Stop with `docker compose down` (do not add `-v` unless you want to delete history). The services are bound to localhost and are not suitable for public deployment without authentication.
+Install Docker with Compose. Generate two independent random secrets using `python -c "import secrets; print(secrets.token_urlsafe(48))"` twice. Copy `.env.example` to `.env` and fill in both values. Never commit or share `.env`. Then run `docker compose up --build -d` from the repository root. Open http://127.0.0.1:3000. The monitor runs immediately and waits 15 minutes between runs; a named volume preserves data. Stop with `docker compose down` (do not add `-v` unless you want to delete history). The services are bound to localhost and are not suitable for public deployment until HTTPS, rate limiting and further security review are complete.
 
 ## Roadmap
 
