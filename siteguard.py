@@ -1,5 +1,9 @@
 """SiteGuard HTTP availability monitor."""
 from ssl_monitor import check_certificate
+from history import append_history
+from notifications import notify_discord
+import os
+import sys
 import argparse
 import json
 import time
@@ -24,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="sites.json")
     parser.add_argument("--output", default="report.json")
+    parser.add_argument("--history", default="history.jsonl")
     args = parser.parse_args()
     urls = json.loads(Path(args.config).read_text(encoding="utf-8"))
     if not isinstance(urls, list) or not urls or any(not isinstance(u, str) or not u.startswith(("https://", "http://")) for u in urls):
@@ -35,7 +40,13 @@ def main():
             result["healthy"] = False
     report = {"checked_at": datetime.now(timezone.utc).isoformat(), "results": results}
     Path(args.output).write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+    append_history(args.history, report)
     print(json.dumps(report, indent=2))
+    try:
+        notify_discord(os.environ.get("DISCORD_WEBHOOK_URL"), results)
+    except (OSError, ValueError):
+        print("Discord notification failed; check webhook configuration.", file=sys.stderr)
+        return 1
     return 0 if all(r["healthy"] for r in results) else 1
 
 if __name__ == "__main__":
