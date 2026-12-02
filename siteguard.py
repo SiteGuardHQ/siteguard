@@ -1,4 +1,5 @@
 """SiteGuard HTTP availability monitor."""
+from ssl_monitor import check_certificate
 import argparse
 import json
 import time
@@ -28,6 +29,10 @@ def main():
     if not isinstance(urls, list) or not urls or any(not isinstance(u, str) or not u.startswith(("https://", "http://")) for u in urls):
         parser.error("Expected a nonempty JSON list of HTTP(S) URLs")
     results = [check(url) for url in urls]
+    for result in results:
+        result["certificate"] = check_certificate(result["url"])
+        if result["certificate"]["status"] == "error":
+            result["healthy"] = False
     report = {"checked_at": datetime.now(timezone.utc).isoformat(), "results": results}
     Path(args.output).write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
