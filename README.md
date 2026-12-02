@@ -40,7 +40,7 @@ Install optional API dependencies with `python -m pip install -r requirements.tx
 
 ## Local dashboard
 
-With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. Refresh to load the latest stored snapshot. The dashboard is local-only and has no authentication. Do not expose it publicly.
+With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. The dashboard refreshes every 30 seconds and supports website search, health filters, response-time history and sampled availability across up to 100 snapshots. Observed incidents are healthy-to-unhealthy transitions, not a complete incident log. The dashboard is local-only and has no authentication. Do not expose it publicly.
 
 ## Docker quick start
 
