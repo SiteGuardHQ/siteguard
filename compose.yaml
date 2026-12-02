@@ -1,6 +1,8 @@
 services:
   api:
     build: .
+    environment:
+      SITEGUARD_API_TOKEN: ${SITEGUARD_API_TOKEN:?Set API token in .env}
     volumes:
       - monitoring:/data
     ports:
@@ -18,6 +20,8 @@ services:
     build: ./dashboard
     environment:
       SITEGUARD_API_URL: http://api:8000
+      SITEGUARD_API_TOKEN: ${SITEGUARD_API_TOKEN:?Set API token in .env}
+      SITEGUARD_OWNER_PASSWORD: ${SITEGUARD_OWNER_PASSWORD:?Set owner password in .env}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
