@@ -19,3 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
+        env:
+          SITEGUARD_API_TOKEN: ci-test-only-not-a-production-secret
+          SITEGUARD_OWNER_PASSWORD: ci-test-only-not-a-production-password
