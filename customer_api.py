@@ -1,0 +1,67 @@
+"""Experimental customer API; disabled by default. HTTPS required."""
+import os
+import sqlite3
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from accounts import authenticate, create_account
+from sessions import create_session, revoke_session, session_account, SESSION_SECONDS
+from workspaces import read_workspace_history
+
+def enabled():
+    if os.getenv("SITEGUARD_CUSTOMER_API") != "1":
+        raise HTTPException(404)
+
+router = APIRouter(prefix="/api/customer", dependencies=[Depends(enabled)])
+COOKIE = "__Host-siteguard"
+
+def path():
+    return os.environ.get("SITEGUARD_ACCOUNTS_DB", "accounts.db")
+
+def origin_check(request: Request):
+    origin = os.getenv("SITEGUARD_CUSTOMER_ORIGIN", "")
+    if not origin.startswith("https://") or request.headers.get("origin") != origin:
+        raise HTTPException(403, "Invalid origin")
+
+class Credentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=256)
+
+@router.post("/register", dependencies=[Depends(origin_check)])
+def register(body: Credentials):
+    if os.getenv("SITEGUARD_REGISTRATION") != "1":
+        raise HTTPException(403, "Registration disabled")
+    try:
+        create_account(path(), body.email, body.password)
+    except (ValueError, sqlite3.IntegrityError):
+        raise HTTPException(400, "Unable to register")
+    return {"status": "created"}
+
+@router.post("/login", dependencies=[Depends(origin_check)])
+def login(body: Credentials, request: Request, response: Response):
+    account = authenticate(path(), body.email, body.password)
+    if not account:
+        raise HTTPException(401, "Invalid credentials")
+    old = request.cookies.get(COOKIE)
+    if old:
+        revoke_session(path(), old)
+    token = create_session(path(), account)
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/")
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "authenticated"}
+
+@router.post("/logout", dependencies=[Depends(origin_check)])
+def logout(request: Request, response: Response):
+    token = request.cookies.get(COOKIE)
+    if token:
+        revoke_session(path(), token)
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+    return {"status": "signed out"}
+
+@router.get("/history")
+def history(request: Request, response: Response):
+    try:
+        records = read_workspace_history(path(), request.cookies.get(COOKIE))
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    return {"snapshots": records}
