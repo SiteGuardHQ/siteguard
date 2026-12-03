@@ -32,6 +32,27 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - api
+  customer-worker:
+    build: .
+    profiles: ["experimental-worker"]
+    network_mode: none
+    environment:
+      SITEGUARD_CUSTOMER_WORKER: ${SITEGUARD_CUSTOMER_WORKER:-0}
+      SITEGUARD_ACCOUNTS_DB: /accounts/accounts.db
+    volumes:
+      - accounts:/accounts
+    command: ["python", "-m", "customer_scheduler"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    stop_grace_period: 30s
 volumes:
   monitoring:
   accounts:
