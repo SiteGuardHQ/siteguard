@@ -1,6 +1,12 @@
 # SiteGuard
 
-Open-source HTTP availability monitoring by SiteGuardHQ.
+**Free, open-source website monitoring for developers and businesses.**
+
+[![SiteGuard checks](https://github.com/SiteGuardHQ/siteguard/actions/workflows/monitor.yml/badge.svg)](https://github.com/SiteGuardHQ/siteguard/actions/workflows/monitor.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Monitor website availability, TLS certificate expiry and response times with a self-hosted CLI, API and dashboard. Keep control of your monitoring data without a required subscription.
+
+[Quick start](#quick-start) · [Docker](#docker-quick-start) · [Contribute](CONTRIBUTING.md) · [Support SiteGuard](SUPPORT.md)
 
 ## Current features
 
@@ -9,6 +15,9 @@ Open-source HTTP availability monitoring by SiteGuardHQ.
 - Response time measurements
 - JSON reports and failure exit codes
 - Automated checks and unit tests with GitHub Actions
+- Local SQLite history and optional Discord alerts
+- Local API and dashboard with response-time history and health filters
+- Docker Compose setup for self-hosting
 
 ## Quick start
 
@@ -57,6 +66,12 @@ The current version includes a self-hosted CLI, API and dashboard. Customer feat
 ## Support SiteGuard
 
 SiteGuard is free and open source. See our [planned sponsorship tiers](SUPPORT.md) and [contribution guidelines](CONTRIBUTING.md). GitHub Sponsors enrollment is pending.
+
+### Sponsor recognition
+
+See our [sponsor recognition page](SPONSORS.md) for recognition benefits and privacy policy. Gold and Business Sponsor logos will be displayed here with permission once eligible sponsors join.
+
+No sponsors are listed yet. You can help today by starring the repository, reporting bugs or contributing improvements.
 
 ## License
 
