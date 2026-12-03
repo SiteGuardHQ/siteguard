@@ -18,3 +18,19 @@ class SafeTransportTests(unittest.TestCase):
                 resolve_public("example.com", 443)
         with patch("safe_transport.socket.getaddrinfo", return_value=[public]):
             self.assertEqual(resolve_public("example.com", 443), public)
+
+
+    def test_total_timeout(self):
+        import subprocess
+        from safe_transport import check_public_url
+        with patch("safe_transport.subprocess.run", side_effect=subprocess.TimeoutExpired("check", 5)) as run:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                check_public_url("https://example.com")
+            self.assertEqual(run.call_args.kwargs["timeout"], 5)
+            self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_subprocess_result(self):
+        from safe_transport import check_public_url
+        with patch("safe_transport.subprocess.run") as run:
+            run.return_value.stdout = '{"healthy": true, "status": 200}'
+            self.assertEqual(check_public_url("https://example.com")["status"], 200)
