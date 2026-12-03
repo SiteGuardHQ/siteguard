@@ -1,0 +1,14 @@
+{$SITEGUARD_DOMAIN} {
+    basic_auth {
+        owner {$SITEGUARD_OWNER_HASH}
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        Cache-Control no-store
+    }
+    @customer path /customer /customer/* /api/customer /api/customer/*
+    respond @customer 404
+    reverse_proxy 127.0.0.1:3000
+}
