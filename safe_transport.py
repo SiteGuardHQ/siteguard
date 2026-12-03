@@ -4,6 +4,9 @@ import ipaddress
 import socket
 import ssl
 import time
+import subprocess
+import sys
+import json
 from urllib.parse import urlsplit
 from customer_sites import normalize_url
 
@@ -17,7 +20,7 @@ def resolve_public(host, port):
         raise ValueError("Non-public DNS destination")
     return addresses[0]
 
-def check_public_url(url, timeout=5):
+def _check_public_url(url, timeout=5):
     p = urlsplit(normalize_url(url))
     port = 443 if p.scheme == "https" else 80
     started = time.monotonic()
@@ -43,3 +46,20 @@ def check_public_url(url, timeout=5):
     finally:
         connection.close()
         sock.close()
+
+
+def check_public_url(url, timeout=5):
+    """Bound DNS, TLS and HTTP together using a disposable subprocess."""
+    if not 0 < timeout <= 30:
+        raise ValueError("Invalid timeout")
+    normalized = normalize_url(url)
+    result = subprocess.run(
+        [sys.executable, "-m", "safe_transport"],
+        input=json.dumps({"url": normalized, "timeout": timeout}),
+        text=True, capture_output=True, timeout=timeout, check=True,
+    )
+    return json.loads(result.stdout)
+
+if __name__ == "__main__":
+    request = json.load(sys.stdin)
+    print(json.dumps(_check_public_url(request["url"], request["timeout"])))
