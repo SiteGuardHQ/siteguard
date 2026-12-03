@@ -1,6 +1,8 @@
 "use client";
 import {useState, useEffect, type FormEvent} from "react";
 
+type Check={site_id:string;healthy:boolean;status:number|null;response_ms:number|null};
+type Snapshot={checked_at:string;results:Check[]};
 export default function Customer(){
  const [mode,setMode]=useState("login");
  const [email,setEmail]=useState("");
@@ -9,7 +11,7 @@ export default function Customer(){
  const [message,setMessage]=useState("");
  const [busy,setBusy]=useState(false);
  const [signedIn,setSignedIn]=useState(false);
- const [count,setCount]=useState(0);
+ const [history,setHistory]=useState<Snapshot[]>([]);
  const [sites,setSites]=useState<{id:string,url:string}[]>([]);
  const [url,setUrl]=useState("");
  async function loadSites(){
@@ -27,8 +29,8 @@ export default function Customer(){
  }
  async function load(){
   const r=await fetch("/api/customer/history",{cache:"no-store"});
-  if(r.ok){const data=await r.json();setCount(data.snapshots.length);setSignedIn(true);await loadSites();}
-  else if(r.status===401){setSignedIn(false);setSites([]);}
+  if(r.ok){const data=await r.json();setHistory(data.snapshots);setSignedIn(true);await loadSites();}
+  else if(r.status===401){setSignedIn(false);setSites([]);setHistory([]);} else if(r.status!==404)throw new Error("Unable to refresh monitoring history.");
  }
  useEffect(()=>{void load().catch(()=>{});},[]);
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -42,7 +44,17 @@ export default function Customer(){
   }catch(e){setMessage(e instanceof Error?e.message:"Request failed.");}finally{setBusy(false);}
  }
  async function logout(){
-  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setCount(0);setSites([]);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}
+  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setHistory([]);setSites([]);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}
  }
- return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Stored monitoring snapshots: {count}</p><h2>Saved websites ({sites.length}/5)</h2><p>Automatic monitoring is not enabled yet.</p><form onSubmit={e=>{e.preventDefault();void changeSite();}} style={{display:"grid",gap:8}}><label htmlFor="site-url">Website URL</label><input id="site-url" type="url" required maxLength={2048} placeholder="https://example.com" value={url} onChange={e=>setUrl(e.target.value)}/><button className="refresh" disabled={busy||sites.length>=5}>Add website</button></form><ul>{sites.map(site=><li key={site.id} style={{overflowWrap:"anywhere",margin:"12px 0"}}>{site.url} — Saved <button className="refresh" disabled={busy} onClick={()=>void changeSite(site.id)}>Remove</button></li>)}</ul><button className="refresh" disabled={busy} onClick={()=>void logout()}>Sign out</button></>:<form onSubmit={submit} style={{display:"grid",gap:12}}><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type={show?"text":"password"} autoComplete={mode==="login"?"current-password":"new-password"} minLength={12} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show password</label><button className="refresh" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Register"}</button><button type="button" className="refresh" onClick={()=>{setMode(mode==="login"?"register":"login");setPassword("");setMessage("");}}>{mode==="login"?"Create an account":"Back to sign in"}</button></form>}{message&&<p role="status">{message}</p>}</section><footer>Experimental customer access · HTTPS required</footer></main>;
+ return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Recent monitoring snapshots: {history.length}</p><button className="refresh" disabled={busy} onClick={async()=>{setBusy(true);setMessage("");try{await load();}catch{setMessage("Refresh failed. Displayed results may be stale.");}finally{setBusy(false);}}}>Refresh results</button><h2>Saved websites ({sites.length}/5)</h2><p>Experimental monitoring: results appear when a worker records checks. Scheduled monitoring is not enabled by default.</p><form onSubmit={e=>{e.preventDefault();void changeSite();}} style={{display:"grid",gap:8}}><label htmlFor="site-url">Website URL</label><input id="site-url" type="url" required maxLength={2048} placeholder="https://example.com" value={url} onChange={e=>setUrl(e.target.value)}/><button className="refresh" disabled={busy||sites.length>=5}>Add website</button></form><ul>{sites.map(site=>{
+ const checks=history.flatMap(s=>s.results.filter(c=>c.site_id===site.id).map(c=>({...c,at:s.checked_at})));
+ const latest=checks[0];
+ const available=checks.length?100*checks.filter(c=>c.healthy).length/checks.length:null;
+ const timings=checks.slice(0,20).reverse();
+ const scale=Math.max(1,...timings.map(c=>c.response_ms??0));
+ return <li key={site.id} style={{overflowWrap:"anywhere",margin:"16px 0"}}>
+ <strong>{site.url}</strong><p>{!latest?"Pending first check":latest.healthy?"Healthy at last check":"Unhealthy at last check"}</p>
+ {latest&&<><p>HTTP status: {latest.status??"Unavailable"} · Response: {latest.response_ms??"—"} {latest.response_ms!==null?"ms":""}</p><p>Last check: {new Date(latest.at).toLocaleString()}</p><p>Observed availability: {available?.toFixed(1)}% ({checks.length} recent checks; not time-based uptime)</p><div role="img" aria-label="Recent response times, oldest to newest" style={{display:"flex",alignItems:"end",gap:3,height:48}}>{timings.map((c,i)=><span key={i} title={c.response_ms===null?"No response":c.response_ms+" ms"} style={{flex:1,height:c.response_ms===null?2:Math.max(3,48*c.response_ms/scale),background:c.healthy?"#22c55e":"#ef4444"}}/>)}</div><small>Recent response times · oldest to newest</small></>}
+ <p><button className="refresh" disabled={busy} onClick={()=>void changeSite(site.id)}>Remove</button></p></li>;
+ })}</ul><button className="refresh" disabled={busy} onClick={()=>void logout()}>Sign out</button></>:<form onSubmit={submit} style={{display:"grid",gap:12}}><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type={show?"text":"password"} autoComplete={mode==="login"?"current-password":"new-password"} minLength={12} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show password</label><button className="refresh" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Register"}</button><button type="button" className="refresh" onClick={()=>{setMode(mode==="login"?"register":"login");setPassword("");setMessage("");}}>{mode==="login"?"Create an account":"Back to sign in"}</button></form>}{message&&<p role="status">{message}</p>}</section><footer>Experimental customer access · HTTPS required</footer></main>;
 }
