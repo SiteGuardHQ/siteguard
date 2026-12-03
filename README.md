@@ -52,7 +52,11 @@ Install Docker with Compose. Generate two independent random secrets using `pyth
 - Authenticated hosted API and dashboard
 - Optional hosted monitoring service
 
-The current version is a CLI prototype, not a production SaaS platform.
+The current version includes a self-hosted CLI, API and dashboard. Customer features are experimental; this is not a production SaaS platform.
+
+## Support SiteGuard
+
+SiteGuard is free and open source. See our [planned sponsorship tiers](SUPPORT.md) and [contribution guidelines](CONTRIBUTING.md). GitHub Sponsors enrollment is pending.
 
 ## License
 
