@@ -14,6 +14,30 @@ export default function Customer(){
  const [history,setHistory]=useState<Snapshot[]>([]);
  const [sites,setSites]=useState<{id:string,url:string}[]>([]);
  const [url,setUrl]=useState("");
+ const [refreshWarning,setRefreshWarning]=useState("");
+ useEffect(()=>{
+  if(!signedIn||busy)return;
+  let active=true;
+  let controller:AbortController|undefined;
+  async function refresh(){
+   if(document.hidden||controller)return;
+   controller=new AbortController();
+   try{
+    const options={cache:"no-store" as const,signal:controller.signal};
+    const [h,s]=await Promise.all([fetch("/api/customer/history",options),fetch("/api/customer/sites",options)]);
+    if(!active)return;
+    if(h.status===401||s.status===401||h.status===404||s.status===404){
+     setHistory([]);setSites([]);setSignedIn(false);return;
+    }
+    if(!h.ok||!s.ok)throw new Error("Refresh failed");
+    const [historyData,siteData]=await Promise.all([h.json(),s.json()]);
+    if(active){setHistory(historyData.snapshots);setSites(siteData.sites);setRefreshWarning("");}
+   }catch{if(active)setRefreshWarning("Automatic refresh failed. Results may be stale.");}
+   finally{controller=undefined;}
+  }
+  const timer=window.setInterval(()=>void refresh(),30000);
+  return ()=>{active=false;window.clearInterval(timer);controller?.abort();};
+ },[signedIn,busy]);
  async function loadSites(){
   const r=await fetch("/api/customer/sites",{cache:"no-store"});
   if(!r.ok){setSites([]);throw new Error("Unable to load websites.");}
@@ -44,9 +68,10 @@ export default function Customer(){
   }catch(e){setMessage(e instanceof Error?e.message:"Request failed.");}finally{setBusy(false);}
  }
  async function logout(){
-  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setHistory([]);setSites([]);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}
+  setBusy(true);
+  try{const r=await fetch("/api/customer/logout",{method:"POST"});if(!r.ok)throw new Error();setSignedIn(false);setHistory([]);setSites([]);setMessage("Signed out.");}catch{setMessage("Logout failed. Please retry.");}finally{setBusy(false);}
  }
- return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Recent monitoring snapshots: {history.length}</p><button className="refresh" disabled={busy} onClick={async()=>{setBusy(true);setMessage("");try{await load();}catch{setMessage("Refresh failed. Displayed results may be stale.");}finally{setBusy(false);}}}>Refresh results</button><h2>Saved websites ({sites.length}/5)</h2><p>Experimental monitoring: results appear when a worker records checks. Scheduled monitoring is not enabled by default.</p><form onSubmit={e=>{e.preventDefault();void changeSite();}} style={{display:"grid",gap:8}}><label htmlFor="site-url">Website URL</label><input id="site-url" type="url" required maxLength={2048} placeholder="https://example.com" value={url} onChange={e=>setUrl(e.target.value)}/><button className="refresh" disabled={busy||sites.length>=5}>Add website</button></form><ul>{sites.map(site=>{
+ return <main style={{maxWidth:480}}><span className="brand">◈ SITEGUARD</span><h1>{signedIn?"Your workspace":mode==="login"?"Welcome back":"Create an account"}</h1><section className="panel">{signedIn?<><p>Recent monitoring snapshots: {history.length}</p><small>Refreshes every 30 seconds while this page is visible.</small>{refreshWarning&&<p role="status">{refreshWarning}</p>}<button className="refresh" disabled={busy} onClick={async()=>{setBusy(true);setMessage("");try{await load();}catch{setMessage("Refresh failed. Displayed results may be stale.");}finally{setBusy(false);}}}>Refresh results</button><h2>Saved websites ({sites.length}/5)</h2><p>Experimental monitoring: results appear when a worker records checks. Scheduled monitoring is not enabled by default.</p><form onSubmit={e=>{e.preventDefault();void changeSite();}} style={{display:"grid",gap:8}}><label htmlFor="site-url">Website URL</label><input id="site-url" type="url" required maxLength={2048} placeholder="https://example.com" value={url} onChange={e=>setUrl(e.target.value)}/><button className="refresh" disabled={busy||sites.length>=5}>Add website</button></form><ul>{sites.map(site=>{
  const checks=history.flatMap(s=>s.results.filter(c=>c.site_id===site.id).map(c=>({...c,at:s.checked_at})));
  const latest=checks[0];
  const available=checks.length?100*checks.filter(c=>c.healthy).length/checks.length:null;
