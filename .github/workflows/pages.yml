@@ -1,0 +1,50 @@
+name: Deploy SiteGuard demo
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/**'
+      - '.github/workflows/pages.yml'
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure fixed public test target
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from siteguard import check
+          from ssl_monitor import check_certificate
+          url = "https://example.com"
+          result = check(url)
+          cert = check_certificate(url)
+          public = {k: result[k] for k in ("url", "status", "response_ms", "healthy")}
+          public["healthy"] = result["healthy"] and cert["status"] in ("valid", "warning")
+          public["certificate"] = {k: cert[k] for k in ("status", "expires_at", "days_remaining")}
+          public["checked_at"] = datetime.now(timezone.utc).isoformat()
+          Path("demo/live-results.json").write_text(json.dumps(public), encoding="utf-8")
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo
+      - name: Deploy demo
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -26,3 +26,10 @@ class CustomerSitesTests(unittest.TestCase):
         for url in ("file:///etc/passwd", "http://127.0.0.1", "http://[::1]", "http://localhost", "http://a.local", "https://user@example.com", "https://example.com:8080"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 normalize_url(url)
+
+    def test_strict_hostname_validation(self):
+        for url in ("https://a..com", "https://-a.com", "https://a-.com", "https://a_b.com", "https://example.com..", "http://127.1", "https://a.onion", "https://router.home.arpa", "https://example.com/%zz", "https://example.com/é"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                normalize_url(url)
+        self.assertEqual(normalize_url("https://EXAMPLE.COM.:443/a%20b"), "https://example.com/a%20b")
+        self.assertEqual(normalize_url("https://bücher.de"), "https://xn--bcher-kva.de/")

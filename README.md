@@ -6,6 +6,10 @@
 
 Monitor website availability, TLS certificate expiry and response times with a self-hosted CLI, API and dashboard. Keep control of your monitoring data without a required subscription.
 
+**[Visit the SiteGuard website](https://siteguardhq.github.io/siteguard/)** · **[Try the interactive demo](https://siteguardhq.github.io/siteguard/dashboard.html)**
+
+The browser demo uses simulated data; real monitoring is available through the self-hosted software.
+
 [Quick start](#quick-start) · [Docker](#docker-quick-start) · [Contribute](CONTRIBUTING.md) · [Support SiteGuard](SUPPORT.md)
 
 ## Current features

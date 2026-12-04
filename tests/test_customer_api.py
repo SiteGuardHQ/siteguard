@@ -32,3 +32,13 @@ class CustomerAPITests(unittest.TestCase):
                 self.assertEqual(client.get("/api/customer/history").status_code, 401)
                 with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API": "0"}):
                     self.assertEqual(client.get("/api/customer/history").status_code, 404)
+
+    def test_validation_does_not_echo_password(self):
+        with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API": "1", "SITEGUARD_CUSTOMER_ORIGIN": "https://siteguard.test"}):
+            with TestClient(app, base_url="https://siteguard.test") as client:
+                for endpoint in ("login", "register"):
+                    response = client.post("/api/customer/" + endpoint, json={"email": "test@example.com", "password": "secret123"}, headers={"Origin": "https://siteguard.test"})
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json(), {"detail": "Invalid request"})
+                    self.assertNotIn("secret123", response.text)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
