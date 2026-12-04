@@ -2,10 +2,20 @@
 import os
 import secrets
 from fastapi import FastAPI, Query, Depends, HTTPException
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from database import snapshots
 
 app = FastAPI(title="SiteGuard API", version="0.1.0", description="Read-only monitoring API; requires a configured bearer token.")
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/customer/"):
+        return JSONResponse(status_code=422, content={"detail": "Invalid request"}, headers={"Cache-Control": "no-store"})
+    return await request_validation_exception_handler(request, exc)
 
 bearer = HTTPBearer(auto_error=False)
 
