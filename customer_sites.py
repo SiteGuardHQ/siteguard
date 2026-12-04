@@ -1,5 +1,6 @@
 """Customer website inventory only. URLs must not be fetched by a worker yet."""
 import ipaddress
+import re
 import secrets
 from contextlib import closing
 from urllib.parse import urlsplit, urlunsplit
@@ -14,7 +15,7 @@ def normalize_url(value):
     p = urlsplit(value)
     if p.scheme not in ("http", "https") or not p.hostname or p.username is not None or p.password is not None or p.fragment:
         raise ValueError("Invalid URL")
-    host = p.hostname.rstrip(".").lower()
+    host = p.hostname.removesuffix(".").lower()
     try:
         ipaddress.ip_address(host)
     except ValueError:
@@ -22,10 +23,16 @@ def normalize_url(value):
     else:
         raise ValueError("IP literals not allowed")
     host = host.encode("idna").decode("ascii")
-    if "." not in host or host.endswith((".local", ".localhost", ".internal", ".test", ".invalid")):
+    labels = host.split(".")
+    if (len(host) > 253 or len(labels) < 2
+            or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+            or not re.search(r"[a-z]", labels[-1])
+            or host.endswith((".local", ".localhost", ".internal", ".test", ".invalid", ".onion", ".home.arpa"))):
         raise ValueError("Public hostname required")
     if p.port not in (None, 443 if p.scheme == "https" else 80):
         raise ValueError("Nonstandard port")
+    if not (p.path + p.query).isascii() or re.search(r"%(?![0-9a-fA-F]{2})", p.path + p.query):
+        raise ValueError("Invalid URL encoding")
     return urlunsplit((p.scheme, host, p.path or "/", p.query, ""))
 
 def connect_sites(path):
