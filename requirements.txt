@@ -1,6 +1,6 @@
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 
-# FastAPI 0.165.1 uses the pre-1.46 OpenTelemetry get_logger signature.
-# Remove this bound once FastAPI supports the new signature.
-opentelemetry-api>=1.45.3,<1.46
+# OpenTelemetry API 1.46.0 broke FastAPI's positional get_logger calls.
+# 1.46.1 restored compatibility; exclude only the broken release.
+opentelemetry-api>=1.45.3,!=1.46.0
