@@ -39,6 +39,8 @@ Edit `sites.json` to list HTTP(S) URLs you are authorized to monitor. Results ar
 
 ## GitHub Actions
 
+Public GitHub Actions runs use the dedicated [public demo fixture](.github/fixtures/public-monitor-sites.json), not the `sites.json` used by the local CLI and Docker Compose. Treat workflow logs and artifacts as public. Keep private monitoring targets and credentials out of committed configuration; monitor private targets only on your own installation.
+
 The workflow requests checks every 15 minutes and supports manual runs. Download the JSON report from the workflow artifacts. Scheduled runs can be delayed or disabled by GitHub; this is not an SLA-backed monitoring service.
 
 ## History and alerts
