@@ -47,7 +47,7 @@ The workflow requests checks every 15 minutes and supports manual runs. Download
 
 Local runs append snapshots to `history.jsonl`. GitHub-hosted runs start fresh and upload individual snapshots as artifacts; there is no persistent hosted database yet. Do not put credentials or private URLs in public configuration or reports.
 
-To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHOOK_URL` with a Discord webhook URL. Scheduled and manually triggered runs send alerts for unhealthy checks and certificate warnings. Alerts repeat on each affected run; incident deduplication is not implemented yet. Local runs can use the same environment variable.
+The bundled public GitHub Actions workflow uses the repository secret `DISCORD_WEBHOOK_URL` for scheduled or manually triggered alerts about the fixed public demo target only. To receive alerts for your own targets, run the local CLI or Docker Compose with your local `sites.json` and supply `DISCORD_WEBHOOK_URL` in your local environment (or Compose `.env`). Alerts repeat on each run with an unhealthy check or certificate warning; incident deduplication is not implemented yet.
 
 ## Local API
 
@@ -55,7 +55,7 @@ Install optional API dependencies with `python -m pip install -r requirements.tx
 
 ## Local dashboard
 
-With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm install`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. The dashboard refreshes every 30 seconds and supports website search, health filters, response-time history and sampled availability across up to 100 snapshots. Observed incidents are healthy-to-unhealthy transitions, not a complete incident log. The dashboard data route requires HTTP Basic credentials (username owner, password from SITEGUARD_OWNER_PASSWORD, at least 20 characters). Set both SITEGUARD_API_TOKEN and SITEGUARD_OWNER_PASSWORD in the dashboard process environment. Do not expose it publicly.
+With the API running on 127.0.0.1:8000, open another terminal and run `cd dashboard`, `npm ci`, then `npm run dev` (Node.js 22 recommended). Open http://127.0.0.1:3000. The dashboard refreshes every 30 seconds and supports website search, health filters, response-time history and sampled availability across up to 100 snapshots. Observed incidents are healthy-to-unhealthy transitions, not a complete incident log. The dashboard data route requires HTTP Basic credentials (username owner, password from SITEGUARD_OWNER_PASSWORD, at least 20 characters). Set both SITEGUARD_API_TOKEN and SITEGUARD_OWNER_PASSWORD in the dashboard process environment. Do not expose it publicly.
 
 ## Docker quick start
 

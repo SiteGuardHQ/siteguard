@@ -8,7 +8,7 @@ Use Python 3.12 and Node.js 22 for consistency with container builds.
 python -m pip install -r requirements.txt httpx
 python -m unittest discover -s tests
 cd dashboard
-npm install
+npm ci
 npm run build
 ```
 
