@@ -39,13 +39,15 @@ Edit `sites.json` to list HTTP(S) URLs you are authorized to monitor. Results ar
 
 ## GitHub Actions
 
+Public GitHub Actions runs use the dedicated [public demo fixture](.github/fixtures/public-monitor-sites.json), not the `sites.json` used by the local CLI and Docker Compose. Treat workflow logs and artifacts as public. Keep private monitoring targets and credentials out of committed configuration; monitor private targets only on your own installation.
+
 The workflow requests checks every 15 minutes and supports manual runs. Download the JSON report from the workflow artifacts. Scheduled runs can be delayed or disabled by GitHub; this is not an SLA-backed monitoring service.
 
 ## History and alerts
 
 Local runs append snapshots to `history.jsonl`. GitHub-hosted runs start fresh and upload individual snapshots as artifacts; there is no persistent hosted database yet. Do not put credentials or private URLs in public configuration or reports.
 
-To enable Discord alerts, configure the repository Actions secret `DISCORD_WEBHOOK_URL` with a Discord webhook URL. Scheduled and manually triggered runs send alerts for unhealthy checks and certificate warnings. Alerts repeat on each affected run; incident deduplication is not implemented yet. Local runs can use the same environment variable.
+The bundled public GitHub Actions workflow uses the repository secret `DISCORD_WEBHOOK_URL` for scheduled or manually triggered alerts about the fixed public demo target only. To receive alerts for your own targets, run the local CLI or Docker Compose with your local `sites.json` and supply `DISCORD_WEBHOOK_URL` in your local environment (or Compose `.env`). Alerts repeat on each run with an unhealthy check or certificate warning; incident deduplication is not implemented yet.
 
 ## Local API
 
