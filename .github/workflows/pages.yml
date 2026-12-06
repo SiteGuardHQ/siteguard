@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -19,6 +20,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -45,6 +48,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: demo
+          name: ${{ env.PAGES_ARTIFACT }}
+      - name: Wait for website artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 12); do
+            if count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxc "$PAGES_ARTIFACT"); then
+              if [ "$count" = "1" ]; then
+                echo "Website artifact is ready: $PAGES_ARTIFACT"
+                exit 0
+              fi
+            fi
+            echo "Waiting for artifact metadata (attempt $attempt/12)"
+            sleep 5
+          done
+          echo "::error::Website artifact metadata did not become available uniquely"
+          exit 1
       - name: Deploy demo
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
