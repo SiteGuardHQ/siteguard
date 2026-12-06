@@ -1,3 +1,68 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SiteGuard | Real monitoring pilot</title><style>body{background:#0b1220;color:#edf4ff;font:16px/1.6 system-ui;margin:0}main{max-width:720px;margin:auto;padding:24px}a{color:#80e6bf}section{background:#142238;border:1px solid #293d55;border-radius:16px;padding:20px;margin:20px 0}dt{color:#afc0d5}dd{margin:0 0 16px;font-size:24px;font-weight:700}button{font:inherit;padding:12px;background:#80e6bf;color:#09271e;border:0;border-radius:8px}p{color:#afc0d5}</style></head><body><main><a href="./">← SiteGuard homepage</a><h1>Real monitoring pilot</h1><p>Actual HTTP and TLS checks from GitHub Actions. Fixed public test target only. Checks are requested every 15 minutes; delays are possible.</p><section><h2>example.com</h2><p id="notice" role="status">Loading latest measurement…</p><dl id="metrics"></dl><button id="refresh">Refresh published results</button></section><p>Refresh retrieves the latest published measurement; it does not initiate a network check. No customer registration or custom targets are enabled.</p><a href="./dashboard.html">Explore the simulated dashboard</a></main><script>
-const notice=document.getElementById('notice'),metrics=document.getElementById('metrics');async function load(){metrics.replaceChildren();notice.textContent='Loading latest measurement…';try{const response=await fetch('./live-results.json',{cache:'no-store'});if(!response.ok)throw Error();const d=await response.json();const t=Date.parse(d.checked_at);if(!Number.isFinite(t)||d.url!=='https://example.com')throw Error();const age=Date.now()-t;notice.textContent=(age>45*60000?'Stale measurement — scheduling may be delayed. ':'Latest published measurement. ')+new Date(t).toLocaleString();for(const [k,v] of [['Health at last check',d.healthy?'Healthy':'Unhealthy'],['HTTP status',d.status??'Unavailable'],['HTTP check duration',d.response_ms+' ms'],['TLS status',d.certificate.status],['Certificate expiry',d.certificate.expires_at??'Unavailable'],['Days remaining',d.certificate.days_remaining??'Unavailable']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;metrics.append(dt,dd)}}catch{notice.textContent='No published measurement available. Try again after the next deployment.'}}document.getElementById('refresh').addEventListener('click',load);load();setInterval(load,60000);
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SiteGuard | Real monitoring pilot</title><style>body{background:#0b1220;color:#edf4ff;font:16px/1.6 system-ui;margin:0}main{max-width:720px;margin:auto;padding:24px}a{color:#80e6bf}section{background:#142238;border:1px solid #293d55;border-radius:16px;padding:20px;margin:20px 0}dt{color:#afc0d5}dd{margin:0 0 16px;font-size:24px;font-weight:700;overflow-wrap:anywhere}button{font:inherit;padding:12px;background:#80e6bf;color:#09271e;border:0;border-radius:8px}p{color:#afc0d5}</style></head><body><main><a href="./">← SiteGuard homepage</a><h1>Real monitoring pilot</h1><p>Actual HTTP and TLS checks from our Oracle Cloud server, with GitHub Actions as a backup source. Fixed public test target only. Checks are scheduled every 15 minutes; delays are possible.</p><section><h2>example.com</h2><p id="notice" role="status">Loading latest measurement…</p><p id="source"></p><dl id="metrics"></dl><button id="refresh">Refresh latest results</button></section><p>Refresh retrieves the latest published measurement; it does not initiate a network check. No customer registration or custom targets are enabled.</p><a href="./dashboard.html">Explore the simulated dashboard</a></main><script>
+const notice = document.getElementById('notice');
+const metrics = document.getElementById('metrics');
+const source = document.getElementById('source');
+const refresh = document.getElementById('refresh');
+let loading = false;
+async function readMeasurement(url) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+        const response = await fetch(url, {cache:'no-store', credentials:'omit', signal:controller.signal});
+        if (!response.ok) throw Error('Measurement unavailable');
+        const d = await response.json();
+        if (!Number.isFinite(Date.parse(d.checked_at)) || d.url !== 'https://example.com' || typeof d.healthy !== 'boolean' || !d.certificate || typeof d.certificate.status !== 'string') throw Error('Invalid measurement');
+        return d;
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+function formatDate(value) {
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? new Date(t).toLocaleString() : 'Unavailable';
+}
+async function load() {
+    if (loading) return;
+    loading = true;
+    refresh.disabled = true;
+    notice.textContent = 'Loading latest measurement…';
+    try {
+        let d, label;
+        try {
+            d = await readMeasurement('https://siteguardhq.duckdns.org/api/public/live');
+            label = 'Oracle Cloud — primary monitoring source';
+        } catch {
+            d = await readMeasurement('./live-results.json');
+            label = 'GitHub Actions — backup source (Oracle unavailable)';
+        }
+        const t = Date.parse(d.checked_at);
+        const age = Date.now() - t;
+        source.textContent = label;
+        notice.textContent = (age > 45 * 60000 ? 'Stale measurement — scheduling may be delayed. ' : 'Latest measurement. ') + formatDate(d.checked_at);
+        metrics.replaceChildren();
+        for (const [k,v] of [
+            ['Health at last check', d.healthy ? 'Healthy' : 'Unhealthy'],
+            ['HTTP status', d.status ?? 'Unavailable'],
+            ['HTTP check duration', Number.isFinite(d.response_ms) ? d.response_ms + ' ms' : 'Unavailable'],
+            ['TLS status', d.certificate.status],
+            ['Certificate expiry', formatDate(d.certificate.expires_at)],
+            ['Days remaining', d.certificate.days_remaining ?? 'Unavailable']
+        ]) {
+            const dt = document.createElement('dt'), dd = document.createElement('dd');
+            dt.textContent = k;
+            dd.textContent = v;
+            metrics.append(dt, dd);
+        }
+    } catch {
+        source.textContent = '';
+        metrics.replaceChildren();
+        notice.textContent = 'Neither monitoring source is available. Try refreshing later.';
+    } finally {
+        loading = false;
+        refresh.disabled = false;
+    }
+}
+refresh.addEventListener('click', load);
+load();
+setInterval(load, 60000);
 </script></body></html>
