@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from contextlib import closing
 from customer_sites import connect_sites
 from workspaces import connect_workspace
-from safe_transport import check_public_url
+from isolated_checker import check_via_socket, sanitize, failure
 
-def run_batch(path, checker=check_public_url, limit=20):
+def run_batch(path, checker=check_via_socket, limit=20):
     if not 1 <= limit <= 20:
         raise ValueError("Invalid batch limit")
     with closing(connect_sites(path)) as db, db:
@@ -19,9 +19,9 @@ def run_batch(path, checker=check_public_url, limit=20):
             ORDER BY COALESCE(c.last_checked,0),s.id LIMIT ?""", (int(time.time())-900,limit)).fetchall()
     for site_id, account, url in rows:
         try:
-            result = checker(url)
+            result = sanitize(checker(url))
         except Exception:
-            result = {"healthy": False, "status": None, "response_ms": None, "error": "Check failed"}
+            result = failure()
         report = {"checked_at": datetime.now(timezone.utc).isoformat(), "results": [{"site_id": site_id, "url": url, **result}]}
         with closing(connect_workspace(path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -35,4 +35,6 @@ def run_batch(path, checker=check_public_url, limit=20):
 if __name__ == "__main__":
     if os.getenv("SITEGUARD_CUSTOMER_WORKER") != "1":
         raise SystemExit("Experimental worker disabled")
+    if os.getenv("SITEGUARD_ISOLATED_CHECKER") != "1":
+        raise SystemExit("Isolated checker not configured")
     run_batch(os.environ["SITEGUARD_ACCOUNTS_DB"])
