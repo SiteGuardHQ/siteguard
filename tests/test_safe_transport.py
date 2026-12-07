@@ -93,3 +93,37 @@ class SafeTransportTests(unittest.TestCase):
                 self.assertFalse(result["redirect_followed"])
                 self.assertFalse(result["healthy"])
                 self.assertEqual(result["status"], 302)
+
+    def test_certificate_expiry_thresholds(self):
+        from datetime import datetime, timezone
+        from safe_transport import certificate_details
+        cert = {"notAfter": "Jan 31 00:00:00 2027 GMT"}
+        for day, expected, remaining in ((1, "warning", 30), (2, "warning", 29)):
+            now = datetime(2027, 1, day, tzinfo=timezone.utc)
+            result = certificate_details(cert, now)
+            self.assertEqual(result["status"], expected)
+            self.assertEqual(result["days_remaining"], remaining)
+            self.assertEqual(result["expires_at"], "2027-01-31T00:00:00+00:00")
+        self.assertEqual(certificate_details(cert, datetime(2026,12,31,tzinfo=timezone.utc))["status"], "valid")
+        self.assertEqual(certificate_details(cert, datetime(2027,2,1,tzinfo=timezone.utc))["status"], "error")
+
+    def test_tls_uses_pinned_socket_and_hostname(self):
+        import ssl
+        from safe_transport import _check_public_url
+        address = ("8.8.8.8", 443)
+        with patch("safe_transport.resolve_public", return_value=(socket.AF_INET, socket.SOCK_STREAM, 6, "", address)):
+            with patch("safe_transport.socket.socket") as sock, patch("safe_transport.PinnedHTTPConnection") as connection, patch("safe_transport.ssl.create_default_context") as context:
+                tls = context.return_value.wrap_socket.return_value
+                tls.getpeercert.return_value = {"notAfter":"Jan 31 00:00:00 2027 GMT"}
+                connection.return_value.getresponse.return_value.status = 200
+                result = _check_public_url("https://example.com/")
+                sock.return_value.connect.assert_called_once_with(address)
+                context.return_value.wrap_socket.assert_called_once_with(sock.return_value, server_hostname="example.com")
+                tls.getpeercert.assert_called_once_with()
+                self.assertIn("expires_at", result["certificate"])
+                context.return_value.wrap_socket.side_effect = ssl.SSLCertVerificationError("private diagnostic")
+                result = _check_public_url("https://example.com/")
+                self.assertFalse(result["healthy"])
+                self.assertIsNone(result["status"])
+                self.assertEqual(result["certificate"]["status"],"error")
+                self.assertNotIn("private diagnostic",str(result))
