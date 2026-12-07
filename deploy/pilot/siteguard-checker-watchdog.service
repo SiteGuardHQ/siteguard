@@ -1,0 +1,26 @@
+# Review-only runtime guard. Do not enable live monitoring from this unit alone.
+[Unit]
+Description=SiteGuard checker firewall runtime verification
+BindsTo=siteguard-checker-firewall.service
+After=siteguard-checker-firewall.service
+Before=siteguard-checker.socket
+PartOf=siteguard-checker-firewall.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/python3 -I -B /opt/siteguard-firewall/firewall_watchdog.py
+WatchdogSec=8s
+TimeoutStartSec=15s
+TimeoutStopSec=3s
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_UNIX AF_NETLINK

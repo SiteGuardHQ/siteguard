@@ -1,0 +1,16 @@
+# Staging only. Install as root after reviewing docs/oracle-checker-staging.md.
+[Unit]
+Description=SiteGuard private checker socket
+
+[Socket]
+ListenStream=/run/siteguard-checker.sock
+SocketUser=ubuntu
+SocketGroup=ubuntu
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+Backlog=5
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

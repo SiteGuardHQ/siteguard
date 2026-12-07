@@ -47,12 +47,16 @@ def owner(path, token):
         raise PermissionError("Invalid session")
     return account
 
-def add_site(path, token, url):
+def add_site(path, token, url, require_approval=False):
     account = owner(path, token)
     url = normalize_url(url)
     site_id = secrets.token_hex(16)
     with closing(connect_sites(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        if require_approval:
+            from pilot_policy import approved
+            if not approved(db, account, url):
+                raise ValueError("Website not approved for this account")
         if db.execute("SELECT COUNT(*) FROM customer_sites WHERE account_id=?", (account,)).fetchone()[0] >= MAX_SITES:
             raise ValueError("Website limit reached")
         db.execute("INSERT INTO customer_sites VALUES (?,?,?)", (site_id, account, url))

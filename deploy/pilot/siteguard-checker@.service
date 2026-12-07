@@ -1,0 +1,43 @@
+# NETWORK-DENIED STAGING ONLY. Do not use as a live monitoring worker.
+[Unit]
+Description=SiteGuard isolated checker (network-denied staging)
+
+[Service]
+Type=exec
+User=siteguard-checker
+Group=siteguard-checker
+WorkingDirectory=/opt/siteguard-checker
+ExecStart=/usr/bin/python3 -E -s -B /opt/siteguard-checker/isolated_checker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_INET
+InaccessiblePaths=/run /var /home /root
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+TasksMax=8
+MemoryMax=96M
+CPUQuota=50%
+RuntimeMaxSec=12s
+TimeoutStopSec=2s
+KillMode=control-group

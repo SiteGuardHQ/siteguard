@@ -42,3 +42,43 @@ class CustomerAPITests(unittest.TestCase):
                     self.assertEqual(response.json(), {"detail": "Invalid request"})
                     self.assertNotIn("secret123", response.text)
                     self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_customer_site_and_history_isolation(self):
+        from accounts import create_account
+        from workspaces import save_workspace_snapshot
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "accounts.db")
+            with patch.dict(os.environ, {
+                "SITEGUARD_CUSTOMER_API": "1", "SITEGUARD_REGISTRATION": "0",
+                "SITEGUARD_CUSTOMER_ORIGIN": "https://siteguard.test",
+                "SITEGUARD_ACCOUNTS_DB": path,
+            }):
+                origin = {"Origin": "https://siteguard.test"}
+                password = "long test password"
+                account_a = create_account(path, "a@example.com", password)
+                create_account(path, "b@example.com", password)
+                with TestClient(app, base_url="https://siteguard.test") as a, TestClient(app, base_url="https://siteguard.test") as b:
+                    for client, email in ((a, "a@example.com"), (b, "b@example.com")):
+                        self.assertEqual(client.post("/api/customer/login", json={"email": email, "password": password}, headers=origin).status_code, 200)
+                    denied = a.post("/api/customer/sites", json={"url": "https://example.com"}, headers={"Origin": "https://untrusted.test"})
+                    self.assertEqual(denied.status_code, 403)
+                    self.assertEqual(denied.headers["cache-control"], "no-store")
+                    added = a.post("/api/customer/sites", json={"url": "https://example.com"}, headers=origin)
+                    self.assertEqual(added.status_code, 200)
+                    self.assertEqual(added.headers["cache-control"], "no-store")
+                    site_id = added.json()["id"]
+                    self.assertEqual(a.get("/api/customer/sites").json()["sites"][0]["id"], site_id)
+                    self.assertEqual(b.get("/api/customer/sites").json(), {"sites": []})
+                    forbidden = b.delete("/api/customer/sites/" + site_id, headers=origin)
+                    self.assertEqual(forbidden.status_code, 404)
+                    self.assertEqual(forbidden.headers["cache-control"], "no-store")
+                    report = {"checked_at": "2026-12-07T09:00:00+00:00", "results": [{"site_id": site_id, "healthy": True, "status": 200}]}
+                    save_workspace_snapshot(path, account_a, report)
+                    self.assertEqual(a.get("/api/customer/history").json(), {"snapshots": [report]})
+                    self.assertEqual(b.get("/api/customer/history").json(), {"snapshots": []})
+                    self.assertEqual(a.delete("/api/customer/sites/" + site_id, headers=origin).status_code, 200)
+                    self.assertEqual(a.get("/api/customer/sites").json(), {"sites": []})
+                    a.post("/api/customer/logout", headers=origin)
+                    denied = a.get("/api/customer/history")
+                    self.assertEqual(denied.status_code, 401)
+                    self.assertEqual(denied.headers["cache-control"], "no-store")
