@@ -24,7 +24,7 @@ HTML = """<!doctype html>
 <section id="login" class="panel" hidden><h2>Sign in</h2><p>Access is limited to invited accounts. Public registration is not available here.</p>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
 <section id="workspace" hidden><div class="grid"><div class="metric">Saved websites<strong id="count">0 / 5</strong></div><div class="metric">Target interval<strong>15 min</strong></div></div>
-<div class="panel"><h2>Add a website</h2><p>Only add websites you own or are authorised to monitor. Do not include secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
+<div class="panel"><h2>Add a website</h2><p>Private pilot: ask the operator to approve each exact website URL for your account before adding it. Only submit websites you own or are authorised to monitor. Do not include query strings or secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
 <div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div><h2>Recent alerts</h2><p>In-dashboard notifications only. Email delivery is not enabled.</p><div id="alerts"></div></section>
 <noscript><p>JavaScript is required to use this workspace.</p></noscript></main></body></html>"""
 
@@ -165,7 +165,7 @@ $('site-form').addEventListener('submit',event => {
     void action(async () => {
         await request('sites','POST',{url:$('url').value});
         $('url').value=''; await refresh(); message('Website saved. Awaiting monitoring.');
-    },'Unable to add website. Check the URL and five-site limit.');
+    },'Unable to add website. Check operator approval, the URL and five-site limit.');
 });
 $('refresh').addEventListener('click',() => void action(refresh,'Refresh failed; results may be stale.'));
 $('logout').addEventListener('click',() => void action(async () => {
