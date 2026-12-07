@@ -28,7 +28,7 @@ class CustomerAlertTests(unittest.TestCase):
                 nonlocal checked
                 checked += 901
                 with patch("customer_worker.time.time",return_value=checked):
-                    self.assertEqual(run_batch(path,lambda url:result),1)
+                    self.assertEqual(run_batch(path,lambda url:result,require_approval=False),1)
             def kinds():
                 return [alert["kind"] for alert in list_alerts(path,a)]
             # Sessions use real wall time outside the patched worker call.
@@ -61,7 +61,7 @@ class CustomerAlertTests(unittest.TestCase):
             a = create_session(path,a_id)
             create_account(path,"b@example.com","long test password")
             add_site(path,a,"https://example.com")
-            run_batch(path,lambda url:{"status":200,"response_ms":10,"certificate":{"status":"warning","expires_at":"2027-01-01T00:00:00+00:00","days_remaining":25}})
+            run_batch(path,lambda url:{"status":200,"response_ms":10,"certificate":{"status":"warning","expires_at":"2027-01-01T00:00:00+00:00","days_remaining":25}},require_approval=False)
             with patch.dict(os.environ,{"SITEGUARD_CUSTOMER_API":"1","SITEGUARD_ACCOUNTS_DB":str(path),"SITEGUARD_CUSTOMER_ORIGIN":"https://siteguard.test","SITEGUARD_REGISTRATION":"0"}):
                 with TestClient(app,base_url="https://siteguard.test") as client:
                     self.assertEqual(client.get("/api/customer/alerts").status_code,401)
