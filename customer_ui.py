@@ -25,7 +25,7 @@ HTML = """<!doctype html>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
 <section id="workspace" hidden><div class="grid"><div class="metric">Saved websites<strong id="count">0 / 5</strong></div><div class="metric">Target interval<strong>15 min</strong></div></div>
 <div class="panel"><h2>Add a website</h2><p>Only add websites you own or are authorised to monitor. Do not include secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
-<div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div></section>
+<div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div><h2>Recent alerts</h2><p>In-dashboard notifications only. Email delivery is not enabled.</p><div id="alerts"></div></section>
 <noscript><p>JavaScript is required to use this workspace.</p></noscript></main></body></html>"""
 
 JS = """'use strict';
@@ -34,7 +34,7 @@ let signedIn = false, busy = false, siteCount = 0;
 function message(text) { $('message').textContent = text; }
 function showLogin(text) {
     signedIn = false; siteCount = 0;
-    $('sites').replaceChildren(); $('url').value = ''; $('password').value = '';
+    $('sites').replaceChildren(); $('alerts').replaceChildren(); $('url').value = ''; $('password').value = '';
     $('workspace').hidden = true; $('login').hidden = false; message(text);
 }
 function unavailable() {
@@ -110,9 +110,24 @@ function setBusy(value) {
     document.querySelectorAll('button').forEach(button => {button.disabled = value;});
     $('add').disabled = value || siteCount >= 5;
 }
+function renderAlerts(alerts) {
+    const list = $('alerts'); list.replaceChildren();
+    const labels = {website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
+    if (!alerts.length) list.append(node('p','No recent alerts.'));
+    for (const alert of alerts) {
+        const card = node('article','');
+        const recovery = alert.kind === 'website_recovered' || alert.kind === 'tls_restored';
+        card.append(node('strong',Object.hasOwn(labels,alert.kind) ? labels[alert.kind] : 'Monitoring alert',recovery?'good':'bad'));
+        card.append(node('p',alert.url));
+        const at = Date.parse(alert.created_at);
+        card.append(node('small',Number.isFinite(at) ? new Date(at).toLocaleString() : 'Time unavailable'));
+        list.append(card);
+    }
+}
 async function refresh() {
-    const [sites, history] = await Promise.all([request('sites'),request('history')]);
+    const [sites, history, alerts] = await Promise.all([request('sites'),request('history'),request('alerts')]);
     render(sites.sites,history.snapshots);
+    renderAlerts(alerts.alerts);
     signedIn = true; $('login').hidden = true; $('workspace').hidden = false;
     message('');
 }
