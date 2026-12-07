@@ -19,7 +19,7 @@ HTML = """<!doctype html>
 <title>SiteGuard | Customer workspace</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf4ff;font:16px/1.6 system-ui,sans-serif}main{max-width:800px;margin:auto;padding:24px}h1{font-size:clamp(30px,6vw,44px);line-height:1.15}h2{font-size:22px}p,small{color:#afc0d5}.brand{color:#80e6bf;font-weight:800;letter-spacing:.08em}.panel,article{background:#142238;border:1px solid #293d55;border-radius:16px;padding:20px;margin:16px 0}form{display:grid;gap:10px}input,button{font:inherit;border-radius:8px;padding:12px}input{background:#0b1220;color:#edf4ff;border:1px solid #60758d;min-width:0;width:100%}button{background:#80e6bf;color:#09271e;border:0;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:#edf4ff;border:1px solid #60758d}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #80e6bf;outline-offset:3px}.toolbar{display:flex;flex-wrap:wrap;gap:10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.metric{background:#0e192b;padding:12px;border-radius:8px}.metric strong{display:block;font-size:24px}.good{color:#80e6bf}.bad{color:#fda4af}article{overflow-wrap:anywhere}[hidden]{display:none!important}#message{min-height:1.6em}#login{max-width:440px}
 </style><script defer src="/customer.js"></script></head><body><main>
-<div class="brand">◇ SITEGUARD</div><h1>Customer workspace</h1><p>Private pilot · Website availability and response times</p>
+<div class="brand">◇ SITEGUARD</div><h1>Customer workspace</h1><p>Private pilot · Website availability, response times and SSL certificates</p>
 <p id="message" role="status" aria-live="polite">Checking your session…</p>
 <section id="login" class="panel" hidden><h2>Sign in</h2><p>Access is limited to invited accounts. Public registration is not available here.</p>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
@@ -76,6 +76,19 @@ function render(sites, history) {
             const at = Date.parse(last.at);
             const date = Number.isFinite(at) ? new Date(at).toLocaleString() : 'Unknown';
             card.append(node('p','HTTP: ' + (last.status ?? 'Unavailable') + ' · Response: ' + (Number.isFinite(last.response_ms) ? last.response_ms + ' ms' : 'Unavailable')));
+            const cert = last.certificate;
+            if (cert && (cert.status === 'valid' || cert.status === 'warning')) {
+                card.append(node('p', cert.status === 'warning' ? 'SSL certificate: expires soon' : 'SSL certificate: valid at last check', cert.status === 'warning' ? 'bad' : 'good'));
+                const expires = Date.parse(cert.expires_at);
+                if (Number.isFinite(expires)) card.append(node('p','Certificate expiry: ' + new Date(expires).toLocaleString()));
+                if (Number.isInteger(cert.days_remaining)) card.append(node('p','Days remaining at last check: ' + cert.days_remaining));
+            } else if (cert && cert.status === 'error') {
+                card.append(node('p','SSL/TLS verification failed. The certificate may be expired, invalid or the TLS connection may have failed.','bad'));
+            } else if (cert && cert.status === 'not_applicable') {
+                card.append(node('p','SSL certificate: not applicable (HTTP target).'));
+            } else {
+                card.append(node('p','SSL certificate: no verified result available.'));
+            }
             card.append(node('p','Last check: ' + date));
             if (!Number.isFinite(at) || Date.now()-at > 45*60000 || at-Date.now() > 60000) card.append(node('p','Monitoring result may be stale.','bad'));
             const available = 100*checks.filter(c => c.healthy === true).length/checks.length;
