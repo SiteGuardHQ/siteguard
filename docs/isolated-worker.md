@@ -30,3 +30,11 @@ This protocol is not an operating-system sandbox. A separate deployment step mus
 ## Deployment boundary
 
 The installed Oracle pull deployer intentionally refuses changes to customer_worker.py and other sensitive storage modules. This phase requires manual review and a later Terminal session to install the isolated OS service and egress policy; do not bypass that gate or automatically enable customer access. No new paid resources are proposed. Unit tests exercise the protocol, not the live Oracle sandbox.
+
+## Initial broker workload limits
+
+The broker processes at most five due websites sequentially per batch, with one check per site due no sooner than 900 seconds after the last recorded result. It gives each due account one turn before processing additional due sites for that account, ordered by oldest last check within each turn. A nonblocking filesystem lock in the trusted database directory prevents overlapping broker runs using the same resolved database path. Keep the lock file in place and use a local filesystem.
+
+The 40-second batch budget is soft: no further check starts after it expires, but an in-progress socket request and SQLite work can take additional time. The isolated checker has its own deadline. Configure a separate broker service timeout and verify shutdown behavior before enabling a timer. History is capped at 500 snapshots per account; this is not a guaranteed number of days of retention.
+
+For the first invited pilot, propose a one-minute broker timer, at most five saved websites per account, and no more than five accounts (25 targets) provisioned manually. These are trial limits, not a measured capacity claim or an enforced global account cap. Measure actual batch durations, CPU, available memory, database growth, backlog and missed checks before increasing limits. A saturated worker may check less often than the 15-minute target. Keep all live customer flags disabled until the isolation and load tests pass.
