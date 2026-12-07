@@ -9,6 +9,7 @@ from contextlib import closing
 from customer_sites import connect_sites
 from workspaces import connect_workspace
 from isolated_checker import check_via_socket, sanitize, failure
+from customer_alerts import record_alerts
 
 CHECK_INTERVAL = 900
 MAX_BATCH = 5
@@ -64,6 +65,7 @@ def _run_locked(path, checker, limit):
             if not db.execute("SELECT 1 FROM customer_sites WHERE id=? AND account_id=? AND url=?", (site_id,account,url)).fetchone():
                 continue
             db.execute("INSERT INTO workspace_snapshots(account_id,payload) VALUES (?,?)", (account,json.dumps(report)))
+            record_alerts(db, site_id, account, result, report["checked_at"])
             db.execute("INSERT INTO customer_schedule VALUES (?,?) ON CONFLICT(site_id) DO UPDATE SET last_checked=excluded.last_checked", (site_id,int(time.time())))
             db.execute("DELETE FROM workspace_snapshots WHERE account_id=? AND id NOT IN (SELECT id FROM workspace_snapshots WHERE account_id=? ORDER BY id DESC LIMIT ?)", (account,account,HISTORY_LIMIT))
     return attempted
