@@ -43,3 +43,16 @@ class IsolatedCheckerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaises(OSError):
                 check_via_socket("https://example.com",str(Path(folder)/"missing.sock"))
+
+    def test_certificate_metadata_is_preserved_and_filtered(self):
+        certificate = {"status":"warning","expires_at":"2027-01-01T00:00:00+00:00","days_remaining":25,"secret":"discard"}
+        result = sanitize({"status":200,"response_ms":12,"certificate":certificate})
+        self.assertTrue(result["healthy"])
+        self.assertEqual(result["certificate"], {"status":"warning","expires_at":"2027-01-01T00:00:00+00:00","days_remaining":25})
+        self.assertEqual(sanitize(result), result)
+        result = sanitize({"status":None,"response_ms":None,"certificate":{"status":"error","expires_at":None,"days_remaining":None}})
+        self.assertFalse(result["healthy"])
+        self.assertEqual(result["certificate"]["status"],"error")
+        self.assertEqual(sanitize(result),result)
+        for malformed in ({"status":"valid","expires_at":"not a date","days_remaining":45}, {"status":"warning","expires_at":"2027-01-01T00:00:00","days_remaining":25}, {"status":"valid","expires_at":"2027-01-01T00:00:00+00:00","days_remaining":True}):
+            self.assertEqual(sanitize({"status":200,"response_ms":12,"certificate":malformed})["certificate"]["status"],"unknown")
