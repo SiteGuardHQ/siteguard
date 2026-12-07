@@ -19,8 +19,8 @@ class WorkerTests(unittest.TestCase):
                 if "example.org" in url:
                     raise OSError("network error")
                 return {"healthy":True,"status":200,"response_ms":10}
-            self.assertEqual(run_batch(path,checker),2)
-            self.assertEqual(run_batch(path,checker),0)
+            self.assertEqual(run_batch(path,checker,require_approval=False),2)
+            self.assertEqual(run_batch(path,checker,require_approval=False),0)
             self.assertTrue(read_workspace_history(path,a)[0]["results"][0]["healthy"])
             self.assertFalse(read_workspace_history(path,b)[0]["results"][0]["healthy"])
 
@@ -36,13 +36,13 @@ class WorkerTests(unittest.TestCase):
             def checker(url):
                 seen.append(url)
                 return {"status":200,"response_ms":10}
-            self.assertEqual(run_batch(path,checker,limit=2),2)
+            self.assertEqual(run_batch(path,checker,limit=2,require_approval=False),2)
             self.assertEqual(sum("example.org" in url for url in seen),1)
-            self.assertEqual(run_batch(path,checker),4)
-            self.assertEqual(run_batch(path,checker),0)
+            self.assertEqual(run_batch(path,checker,require_approval=False),4)
+            self.assertEqual(run_batch(path,checker,require_approval=False),0)
             for invalid in (0,6,True,2.5):
                 with self.assertRaises(ValueError):
-                    run_batch(path,checker,limit=invalid)
+                    run_batch(path,checker,limit=invalid,require_approval=False)
 
     def test_overlapping_worker_skipped(self):
         import fcntl
@@ -52,7 +52,7 @@ class WorkerTests(unittest.TestCase):
             checker = Mock()
             with open(str(path)+".worker.lock","w") as lock:
                 fcntl.flock(lock,fcntl.LOCK_EX)
-                self.assertEqual(run_batch(path,checker),0)
+                self.assertEqual(run_batch(path,checker,require_approval=False),0)
             checker.assert_not_called()
 
     def test_budget_and_removed_site(self):
@@ -66,6 +66,6 @@ class WorkerTests(unittest.TestCase):
                 remove_site(path,token,site_id)
                 return {"status":200,"response_ms":10}
             with patch("customer_worker.time.monotonic",side_effect=[0,41]):
-                self.assertEqual(run_batch(path,checker),0)
-            self.assertEqual(run_batch(path,checker),1)
+                self.assertEqual(run_batch(path,checker,require_approval=False),0)
+            self.assertEqual(run_batch(path,checker,require_approval=False),1)
             self.assertEqual(read_workspace_history(path,token),[])
