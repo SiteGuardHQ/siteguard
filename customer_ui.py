@@ -1,0 +1,156 @@
+"""Lightweight same-origin customer workspace; opt-in private pilot only."""
+import os
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse, Response
+
+def enabled():
+    if os.getenv("SITEGUARD_CUSTOMER_API") != "1" or os.getenv("SITEGUARD_CUSTOMER_UI") != "1":
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
+
+router = APIRouter(dependencies=[Depends(enabled)])
+HEADERS = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiteGuard | Customer workspace</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf4ff;font:16px/1.6 system-ui,sans-serif}main{max-width:800px;margin:auto;padding:24px}h1{font-size:clamp(30px,6vw,44px);line-height:1.15}h2{font-size:22px}p,small{color:#afc0d5}.brand{color:#80e6bf;font-weight:800;letter-spacing:.08em}.panel,article{background:#142238;border:1px solid #293d55;border-radius:16px;padding:20px;margin:16px 0}form{display:grid;gap:10px}input,button{font:inherit;border-radius:8px;padding:12px}input{background:#0b1220;color:#edf4ff;border:1px solid #60758d;min-width:0;width:100%}button{background:#80e6bf;color:#09271e;border:0;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:#edf4ff;border:1px solid #60758d}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #80e6bf;outline-offset:3px}.toolbar{display:flex;flex-wrap:wrap;gap:10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.metric{background:#0e192b;padding:12px;border-radius:8px}.metric strong{display:block;font-size:24px}.good{color:#80e6bf}.bad{color:#fda4af}article{overflow-wrap:anywhere}[hidden]{display:none!important}#message{min-height:1.6em}#login{max-width:440px}
+</style><script defer src="/customer.js"></script></head><body><main>
+<div class="brand">◇ SITEGUARD</div><h1>Customer workspace</h1><p>Private pilot · Website availability and response times</p>
+<p id="message" role="status" aria-live="polite">Checking your session…</p>
+<section id="login" class="panel" hidden><h2>Sign in</h2><p>Access is limited to invited accounts. Public registration is not available here.</p>
+<form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
+<section id="workspace" hidden><div class="grid"><div class="metric">Saved websites<strong id="count">0 / 5</strong></div><div class="metric">Target interval<strong>15 min</strong></div></div>
+<div class="panel"><h2>Add a website</h2><p>Only add websites you own or are authorised to monitor. Do not include secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
+<div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div></section>
+<noscript><p>JavaScript is required to use this workspace.</p></noscript></main></body></html>"""
+
+JS = """'use strict';
+const $ = id => document.getElementById(id);
+let signedIn = false, busy = false, siteCount = 0;
+function message(text) { $('message').textContent = text; }
+function showLogin(text) {
+    signedIn = false; siteCount = 0;
+    $('sites').replaceChildren(); $('url').value = ''; $('password').value = '';
+    $('workspace').hidden = true; $('login').hidden = false; message(text);
+}
+function unavailable() {
+    showLogin('Customer access is currently disabled.');
+    $('login').hidden = true;
+}
+async function request(path, method = 'GET', data) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const options = {method, credentials:'same-origin', cache:'no-store', signal:controller.signal, redirect:'error'};
+        if (data !== undefined) {
+            options.headers = {'Content-Type':'application/json'};
+            options.body = JSON.stringify(data);
+        }
+        const response = await fetch('/api/customer/' + path, options);
+        if (response.status === 401) throw Object.assign(new Error('Please sign in again.'), {status:401});
+        if (!response.ok) throw Object.assign(new Error('Request unsuccessful.'), {status:response.status});
+        return await response.json();
+    } finally { clearTimeout(timeout); }
+}
+function node(tag, text, className) {
+    const el = document.createElement(tag); el.textContent = text;
+    if (className) el.className = className;
+    return el;
+}
+function render(sites, history) {
+    siteCount = sites.length;
+    $('count').textContent = siteCount + ' / 5';
+    const list = $('sites'); list.replaceChildren();
+    if (!sites.length) list.append(node('p','No websites added yet.'));
+    for (const site of sites) {
+        const card = node('article','');
+        card.append(node('h2',site.url));
+        const checks = history.flatMap(snapshot => snapshot.results.filter(check => check.site_id === site.id).map(check => ({...check, at:snapshot.checked_at})));
+        const last = checks[0];
+        if (last) {
+            card.append(node('strong',last.healthy ? 'Healthy at last check' : 'Unhealthy at last check',last.healthy?'good':'bad'));
+            const at = Date.parse(last.at);
+            const date = Number.isFinite(at) ? new Date(at).toLocaleString() : 'Unknown';
+            card.append(node('p','HTTP: ' + (last.status ?? 'Unavailable') + ' · Response: ' + (Number.isFinite(last.response_ms) ? last.response_ms + ' ms' : 'Unavailable')));
+            card.append(node('p','Last check: ' + date));
+            if (!Number.isFinite(at) || Date.now()-at > 45*60000 || at-Date.now() > 60000) card.append(node('p','Monitoring result may be stale.','bad'));
+            const available = 100*checks.filter(c => c.healthy === true).length/checks.length;
+            card.append(node('p','Observed availability: '+available.toFixed(1)+'% ('+checks.length+' recent checks; not time-based uptime).'));
+        } else card.append(node('p','Pending first check.'));
+        const remove = node('button','Remove website','secondary');
+        remove.type = 'button';
+        remove.addEventListener('click',() => {
+            if (window.confirm('Remove this website from your workspace?')) void action(async () => {
+                await request('sites/'+encodeURIComponent(site.id),'DELETE');
+                await refresh(); message('Website removed.');
+            });
+        });
+        card.append(remove); list.append(card);
+    }
+}
+function setBusy(value) {
+    busy = value;
+    document.querySelectorAll('button').forEach(button => {button.disabled = value;});
+    $('add').disabled = value || siteCount >= 5;
+}
+async function refresh() {
+    const [sites, history] = await Promise.all([request('sites'),request('history')]);
+    render(sites.sites,history.snapshots);
+    signedIn = true; $('login').hidden = true; $('workspace').hidden = false;
+    message('');
+}
+async function action(fn, fallback = 'Unable to complete request. Please try again.') {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (error) {
+        if (error.status === 401) showLogin('Please sign in.');
+        else if (error.status === 404) {
+            // A missing site need not mean the entire customer API is disabled.
+            if (signedIn) {
+                try { await refresh(); message(fallback); }
+                catch (refreshError) {
+                    if (refreshError.status === 404) unavailable();
+                    else if (refreshError.status === 401) showLogin('Please sign in.');
+                    else message('Refresh failed; results may be stale.');
+                }
+            } else unavailable();
+        }
+        else if (error.status === 429) message('Too many attempts. Please try again later.');
+        else message(fallback);
+    } finally { setBusy(false); }
+}
+$('login-form').addEventListener('submit', event => {
+    event.preventDefault();
+    void action(async () => {
+        try { await request('login','POST',{email:$('email').value,password:$('password').value}); }
+        finally { $('password').value = ''; }
+        await refresh();
+    },'Unable to sign in. Check your details.');
+});
+$('site-form').addEventListener('submit',event => {
+    event.preventDefault();
+    void action(async () => {
+        await request('sites','POST',{url:$('url').value});
+        $('url').value=''; await refresh(); message('Website saved. Awaiting monitoring.');
+    },'Unable to add website. Check the URL and five-site limit.');
+});
+$('refresh').addEventListener('click',() => void action(refresh,'Refresh failed; results may be stale.'));
+$('logout').addEventListener('click',() => void action(async () => {
+    await request('logout','POST'); showLogin('Signed out.');
+},'Sign-out failed. Please retry.'));
+void action(refresh);
+setInterval(() => { if (signedIn && !document.hidden) void action(refresh,'Refresh failed; results may be stale.'); },30000);
+"""
+
+@router.get("/customer", include_in_schema=False)
+def customer_page():
+    return HTMLResponse(HTML, headers=HEADERS)
+
+@router.get("/customer.js", include_in_schema=False)
+def customer_script():
+    return Response(JS, media_type="application/javascript", headers=HEADERS)
