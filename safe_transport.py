@@ -7,25 +7,66 @@ import time
 import subprocess
 import sys
 import json
+import os
+import math
 from urllib.parse import urlsplit
 from customer_sites import normalize_url
 
+# Conservative initial pilot policy: reject special-use ranges even where
+# individual addresses may be marked globally reachable by ipaddress.
+BLOCKED_V4 = tuple(ipaddress.ip_network(value) for value in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+    "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+    "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+    "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+    "224.0.0.0/4", "240.0.0.0/4",
+))
+
 def public_address(value):
-    ip = ipaddress.ip_address(value)
-    return ip.is_global and not ip.is_multicast and not ip.is_reserved and not getattr(ip, "ipv4_mapped", None) and not getattr(ip, "scope_id", None) and not getattr(ip, "sixtofour", None) and not getattr(ip, "teredo", None) and not (ip.version == 6 and ip in ipaddress.ip_network("64:ff9b::/96"))
+    try:
+        ip = ipaddress.ip_address(value)
+    except (ValueError, TypeError):
+        return False
+    if not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local:
+        return False
+    if ip.version == 4:
+        return not any(ip in network for network in BLOCKED_V4)
+    return not (ip.ipv4_mapped or ip.scope_id or ip.sixtofour or ip.teredo or
+                ip in ipaddress.ip_network("64:ff9b::/96") or
+                ip in ipaddress.ip_network("64:ff9b:1::/48"))
 
 def resolve_public(host, port):
     addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    if not addresses or any(not public_address(item[4][0]) for item in addresses):
-        raise ValueError("Non-public DNS destination")
-    return addresses[0]
+    # Reject mixed public/private answers before choosing a connection.
+    if not addresses:
+        raise ValueError("No DNS destination")
+    candidates = []
+    for family, kind, proto, _, address in addresses:
+        if family not in (socket.AF_INET, socket.AF_INET6) or kind != socket.SOCK_STREAM:
+            raise ValueError("Unsupported DNS destination")
+        if address[1] != port or not public_address(address[0]):
+            raise ValueError("Non-public DNS destination")
+        ip = ipaddress.ip_address(address[0])
+        if family == socket.AF_INET and ip.version == 4 and len(address) == 2:
+            candidates.append((family, kind, proto, "", (str(ip), port)))
+        elif family != socket.AF_INET6 or ip.version != 6 or len(address) != 4 or address[3] != 0:
+            raise ValueError("Invalid DNS destination")
+    if not candidates:
+        raise ValueError("Public IPv4 destination required for initial pilot")
+    return candidates[0]
+
+class PinnedHTTPConnection(http.client.HTTPConnection):
+    """Never let http.client open a fresh hostname-based connection."""
+    def connect(self):
+        raise OSError("Unvalidated reconnect blocked")
 
 def _check_public_url(url, timeout=5):
     p = urlsplit(normalize_url(url))
     port = 443 if p.scheme == "https" else 80
     started = time.monotonic()
     family, kind, proto, _, address = resolve_public(p.hostname, port)
-    connection = http.client.HTTPConnection(p.hostname, port, timeout=timeout)
+    connection = PinnedHTTPConnection(p.hostname, port, timeout=timeout)
+    connection.auto_open = 0
     sock = socket.socket(family, kind, proto)
     try:
         sock.settimeout(timeout)
@@ -50,13 +91,17 @@ def _check_public_url(url, timeout=5):
 
 def check_public_url(url, timeout=5):
     """Bound DNS, TLS and HTTP together using a disposable subprocess."""
-    if not 0 < timeout <= 30:
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or not 0 < timeout <= 30:
         raise ValueError("Invalid timeout")
     normalized = normalize_url(url)
+    # Do not pass account/API tokens, proxy settings or Python import overrides.
+    # This is not filesystem or network isolation; those are deployment gates.
+    env = {"PATH": os.defpath, "LANG": "C.UTF-8"}
     result = subprocess.run(
-        [sys.executable, "-m", "safe_transport"],
+        [sys.executable, "-E", "-s", "-m", "safe_transport"],
         input=json.dumps({"url": normalized, "timeout": timeout}),
-        text=True, capture_output=True, timeout=timeout, check=True,
+        text=True, capture_output=True, timeout=timeout, check=True, env=env,
+        cwd=os.path.dirname(os.path.abspath(__file__)),
     )
     return json.loads(result.stdout)
 
