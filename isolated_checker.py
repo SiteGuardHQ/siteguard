@@ -3,6 +3,7 @@ import json
 import socket
 import sys
 import time
+from datetime import datetime, timezone
 
 from customer_sites import normalize_url
 from safe_transport import check_public_url
@@ -15,16 +16,42 @@ DEADLINE = 10
 def failure():
     return {"healthy": False, "status": None, "response_ms": None, "error": "Check failed"}
 
+def sanitize_certificate(value):
+    unknown = {"status": "unknown", "expires_at": None, "days_remaining": None}
+    if not isinstance(value, dict):
+        return unknown
+    state = value.get("status")
+    expiry = value.get("expires_at")
+    days = value.get("days_remaining")
+    if state in ("unknown", "not_applicable", "error") and expiry is None and days is None:
+        return {"status": state, "expires_at": None, "days_remaining": None}
+    if not isinstance(expiry, str) or len(expiry) > 40 or type(days) is not int or not -36500 <= days <= 36500:
+        return unknown
+    try:
+        parsed = datetime.fromisoformat(expiry)
+        if parsed.tzinfo is None:
+            return unknown
+        expiry = parsed.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        return unknown
+    if state == "error" and days < 0 or state == "warning" and 0 <= days <= 30 or state == "valid" and days >= 30:
+        return {"status": state, "expires_at": expiry, "days_remaining": days}
+    return unknown
+
 def sanitize(result):
     if not isinstance(result, dict):
         raise ValueError("Invalid result")
     status = result.get("status")
     duration = result.get("response_ms")
-    if type(status) is not int or not 100 <= status <= 599:
-        return failure()
-    if type(duration) is not int or not 0 <= duration <= 30000:
-        return failure()
-    return {"healthy": 200 <= status < 300, "status": status, "response_ms": duration, "redirect_followed": False}
+    if type(status) is not int or not 100 <= status <= 599 or type(duration) is not int or not 0 <= duration <= 30000:
+        clean = failure()
+    else:
+        clean = {"healthy": 200 <= status < 300, "status": status, "response_ms": duration, "redirect_followed": False}
+    if "certificate" in result:
+        clean["certificate"] = sanitize_certificate(result["certificate"])
+        if clean["certificate"]["status"] == "error":
+            clean["healthy"] = False
+    return clean
 
 def handle_request(raw, checker=check_public_url):
     try:
