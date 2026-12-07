@@ -9,6 +9,7 @@ import sys
 import json
 import os
 import math
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from customer_sites import normalize_url
 
@@ -60,6 +61,14 @@ class PinnedHTTPConnection(http.client.HTTPConnection):
     def connect(self):
         raise OSError("Unvalidated reconnect blocked")
 
+def certificate_details(certificate, now=None):
+    """Read expiry from an already verified TLS connection."""
+    expires = datetime.fromtimestamp(ssl.cert_time_to_seconds(certificate["notAfter"]), timezone.utc)
+    now = datetime.now(timezone.utc) if now is None else now
+    remaining = (expires - now).total_seconds() / 86400
+    return {"status": "error" if remaining < 0 else "warning" if remaining <= 30 else "valid",
+            "expires_at": expires.isoformat(), "days_remaining": math.floor(remaining)}
+
 def _check_public_url(url, timeout=5):
     p = urlsplit(normalize_url(url))
     port = 443 if p.scheme == "https" else 80
@@ -68,22 +77,34 @@ def _check_public_url(url, timeout=5):
     connection = PinnedHTTPConnection(p.hostname, port, timeout=timeout)
     connection.auto_open = 0
     sock = socket.socket(family, kind, proto)
+    certificate = {"status": "not_applicable", "expires_at": None, "days_remaining": None}
     try:
         sock.settimeout(timeout)
         sock.connect(address)
         if p.scheme == "https":
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=p.hostname)
+            try:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=p.hostname)
+            except ssl.SSLError:
+                return {"status": None, "healthy": False, "response_ms": None,
+                        "certificate": {"status": "error", "expires_at": None, "days_remaining": None}}
+            try:
+                certificate = certificate_details(sock.getpeercert())
+            except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                certificate = {"status": "unknown", "expires_at": None, "days_remaining": None}
         connection.sock = sock
         target = p.path or "/"
         if p.query:
             target += "?" + p.query
         if not target.isascii():
             raise ValueError("URL path must be percent encoded")
-        connection.request("HEAD", target, headers={"User-Agent": "SiteGuard/0.1", "Connection": "close"})
-        response = connection.getresponse()
-        status = response.status
-        response.close()
-        return {"status": status, "healthy": 200 <= status < 300, "response_ms": round((time.monotonic()-started)*1000), "redirect_followed": False}
+        try:
+            connection.request("HEAD", target, headers={"User-Agent": "SiteGuard/0.1", "Connection": "close"})
+            response = connection.getresponse()
+            status = response.status
+            response.close()
+        except (OSError, http.client.HTTPException):
+            return {"status": None, "healthy": False, "response_ms": None, "certificate": certificate}
+        return {"status": status, "healthy": 200 <= status < 300 and certificate["status"] != "error", "response_ms": round((time.monotonic()-started)*1000), "redirect_followed": False, "certificate": certificate}
     finally:
         connection.close()
         sock.close()
