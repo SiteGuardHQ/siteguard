@@ -12,6 +12,13 @@ from database import snapshots
 
 app = FastAPI(title="SiteGuard API", version="0.1.0", description="Read-only monitoring API; requires a configured bearer token.")
 
+@app.middleware("http")
+async def prevent_customer_caching(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/api/customer" or request.url.path.startswith("/api/customer/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     if request.url.path.startswith("/api/customer/"):
