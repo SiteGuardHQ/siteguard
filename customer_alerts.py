@@ -1,6 +1,7 @@
 """Private customer alert storage. All writes share the broker transaction."""
 from contextlib import closing
 from customer_sites import connect_sites, owner
+from customer_email import enqueue_alert
 
 ALERT_LIMIT = 100
 
@@ -61,6 +62,8 @@ def record_alerts(db, site_id, account_id, result, checked_at):
                (failed,incident,tls_state,warned_expiry,site_id))
     db.executemany("INSERT INTO customer_alerts(site_id,kind,created_at) VALUES (?,?,?)",
                    [(site_id,kind,checked_at) for kind in events])
+    for kind in events:
+        enqueue_alert(db, site_id, account_id, kind)
     db.execute("""DELETE FROM customer_alerts WHERE site_id IN
         (SELECT id FROM customer_sites WHERE account_id=?) AND id NOT IN
         (SELECT a.id FROM customer_alerts a JOIN customer_sites s ON s.id=a.site_id
