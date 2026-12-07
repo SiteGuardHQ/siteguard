@@ -102,3 +102,6 @@ def public_live():
 
 from customer_api import router as customer_router
 app.include_router(customer_router)
+
+from customer_ui import router as customer_ui_router
+app.include_router(customer_ui_router)
