@@ -29,7 +29,7 @@ class Credentials(BaseModel):
 
 @router.post("/register", dependencies=[Depends(origin_check)])
 def register(body: Credentials):
-    if os.getenv("SITEGUARD_REGISTRATION") != "1":
+    if os.getenv("SITEGUARD_REGISTRATION") != "1" or os.getenv("SITEGUARD_PRIVATE_PILOT") == "1":
         raise HTTPException(403, "Registration disabled")
     if not allow_attempt(path(), "register", body.email):
         raise HTTPException(429, "Too many attempts", headers={"Retry-After": "900"})
@@ -89,11 +89,11 @@ def websites(request: Request, response: Response):
 @router.post("/sites", dependencies=[Depends(origin_check)])
 def website_add(body: Website, request: Request):
     try:
-        return {"id": add_site(path(), request.cookies.get(COOKIE), body.url)}
+        return {"id": add_site(path(), request.cookies.get(COOKIE), body.url, require_approval=os.getenv("SITEGUARD_PRIVATE_PILOT") == "1")}
     except PermissionError:
         raise HTTPException(401, "Unauthorized")
     except (ValueError, sqlite3.IntegrityError):
-        raise HTTPException(400, "Invalid, duplicate or over-limit website")
+        raise HTTPException(400, "Invalid, unapproved, duplicate or over-limit website")
 
 @router.delete("/sites/{site_id}", dependencies=[Depends(origin_check)])
 def website_remove(site_id: str, request: Request):
