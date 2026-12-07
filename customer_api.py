@@ -104,3 +104,15 @@ def website_remove(site_id: str, request: Request):
     if not removed:
         raise HTTPException(404, "Website not found")
     return {"status": "removed"}
+
+
+from customer_alerts import list_alerts
+
+@router.get("/alerts")
+def alerts(request: Request, response: Response):
+    try:
+        records = list_alerts(path(), request.cookies.get(COOKIE))
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    return {"alerts": records}
