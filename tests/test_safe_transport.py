@@ -34,3 +34,62 @@ class SafeTransportTests(unittest.TestCase):
         with patch("safe_transport.subprocess.run") as run:
             run.return_value.stdout = '{"healthy": true, "status": 200}'
             self.assertEqual(check_public_url("https://example.com")["status"], 200)
+
+    def test_special_use_and_invalid_addresses(self):
+        for address in ("192.0.0.9", "192.0.2.1", "198.18.0.1", "240.0.0.1", "bad", "64:ff9b:1::1"):
+            with self.subTest(address=address):
+                self.assertFalse(public_address(address))
+
+    def test_ipv4_only_pilot(self):
+        v6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:4700:4700::1111", 443, 0, 0))
+        v4 = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))
+        with patch("safe_transport.socket.getaddrinfo", return_value=[v6]):
+            with self.assertRaises(ValueError):
+                resolve_public("example.com", 443)
+        with patch("safe_transport.socket.getaddrinfo", return_value=[v6, v4]):
+            self.assertEqual(resolve_public("example.com", 443), v4)
+        private_v6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::1", 443, 0, 0))
+        with patch("safe_transport.socket.getaddrinfo", return_value=[v4, private_v6]):
+            with self.assertRaises(ValueError):
+                resolve_public("example.com", 443)
+
+    def test_reconnect_blocked(self):
+        from safe_transport import PinnedHTTPConnection
+        with patch("socket.create_connection") as connect:
+            with self.assertRaises(OSError):
+                PinnedHTTPConnection("example.com", 443).connect()
+            connect.assert_not_called()
+
+    def test_subprocess_environment_is_minimal(self):
+        from safe_transport import check_public_url
+        with patch.dict("os.environ", {"SITEGUARD_API_TOKEN": "test-secret", "HTTPS_PROXY": "http://proxy.example", "PYTHONPATH": "/tmp/example"}):
+            with patch("safe_transport.subprocess.run") as run:
+                run.return_value.stdout = '{"status": 200}'
+                check_public_url("https://example.com")
+                env = run.call_args.kwargs["env"]
+                self.assertEqual(set(env), {"PATH", "LANG"})
+                self.assertIn("-E", run.call_args.args[0])
+                self.assertIn("-s", run.call_args.args[0])
+
+    def test_invalid_timeout(self):
+        from safe_transport import check_public_url
+        with patch("safe_transport.subprocess.run") as run:
+            for timeout in (0, -1, 31, float("nan"), float("inf"), True, "5"):
+                with self.subTest(timeout=timeout):
+                    with self.assertRaises(ValueError):
+                        check_public_url("https://example.com", timeout)
+            run.assert_not_called()
+
+    def test_pinned_head_does_not_follow_redirect(self):
+        from safe_transport import _check_public_url
+        address = ("8.8.8.8", 80)
+        with patch("safe_transport.resolve_public", return_value=(socket.AF_INET, socket.SOCK_STREAM, 6, "", address)) as resolve:
+            with patch("safe_transport.socket.socket") as sock, patch("safe_transport.PinnedHTTPConnection") as connection:
+                connection.return_value.getresponse.return_value.status = 302
+                result = _check_public_url("http://example.com/")
+                resolve.assert_called_once_with("example.com", 80)
+                sock.return_value.connect.assert_called_once_with(address)
+                connection.return_value.request.assert_called_once_with("HEAD", "/", headers={"User-Agent": "SiteGuard/0.1", "Connection": "close"})
+                self.assertFalse(result["redirect_followed"])
+                self.assertFalse(result["healthy"])
+                self.assertEqual(result["status"], 302)
