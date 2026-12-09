@@ -116,3 +116,16 @@ def alerts(request: Request, response: Response):
         raise HTTPException(401, "Unauthorized")
     response.headers["Cache-Control"] = "no-store"
     return {"alerts": records}
+
+
+@router.get("/sites/{site_id}/audits")
+def website_audits(site_id: str, request: Request, response: Response):
+    if os.getenv("SITEGUARD_CUSTOMER_AUDITS") != "1" or os.getenv("SITEGUARD_PRIVATE_PILOT") != "1":
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
+    from customer_audits import read_audits
+    try:
+        records = read_audits(path(), request.cookies.get(COOKIE), site_id)
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    return {"audits": records}
