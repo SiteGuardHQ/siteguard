@@ -28,3 +28,12 @@ class WebsiteAuditTests(unittest.TestCase):
         result = assess('<head><link rel="canonical" href="http://127.0.0.1/"></head>', {})
         self.assertTrue(result["checks"]["canonical"])
         self.assertEqual(result["passed"], 1)
+
+    def test_discovery_signals(self):
+        result = assess('<head><script type="application/ld+json">{}</script><meta name="robots" content="noindex, follow"></head>', {})
+        self.assertEqual(result["discovery"], {"jsonld_tag_present": True, "possible_noindex": True})
+        self.assertEqual(result["passed"], 0)
+
+    def test_header_directive(self):
+        self.assertTrue(assess("", {"X-Robots-Tag": "googlebot: noindex"})["discovery"]["possible_noindex"])
+        self.assertFalse(assess("", {})["discovery"]["possible_noindex"])
