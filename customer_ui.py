@@ -31,9 +31,10 @@ HTML = """<!doctype html>
 JS = """'use strict';
 const $ = id => document.getElementById(id);
 let signedIn = false, busy = false, siteCount = 0;
+let auditOpen = false;
 function message(text) { $('message').textContent = text; }
 function showLogin(text) {
-    signedIn = false; siteCount = 0;
+    signedIn = false; siteCount = 0; auditOpen = false;
     $('sites').replaceChildren(); $('alerts').replaceChildren(); $('url').value = ''; $('password').value = '';
     $('workspace').hidden = true; $('login').hidden = false; message(text);
 }
@@ -106,6 +107,7 @@ function render(sites, history) {
         audit.type = 'button';
         const report = node('div','');
         audit.addEventListener('click', () => void action(async () => {
+            auditOpen = true;
             report.replaceChildren();
             let data;
             try { data = await request('sites/'+encodeURIComponent(site.id)+'/audits'); }
@@ -132,7 +134,10 @@ function render(sites, history) {
                 report.append(section);
             }
         },'Unable to load audit history.'));
-        card.append(audit, report, remove); list.append(card);
+        const closeAudit = node('button','Close audit history','secondary');
+        closeAudit.type = 'button';
+        closeAudit.addEventListener('click', () => { report.replaceChildren(); auditOpen = false; });
+        card.append(audit, closeAudit, report, remove); list.append(card);
     }
 }
 function setBusy(value) {
@@ -155,6 +160,7 @@ function renderAlerts(alerts) {
     }
 }
 async function refresh() {
+    auditOpen = false;
     const [sites, history, alerts] = await Promise.all([request('sites'),request('history'),request('alerts')]);
     render(sites.sites,history.snapshots);
     renderAlerts(alerts.alerts);
@@ -202,7 +208,7 @@ $('logout').addEventListener('click',() => void action(async () => {
     await request('logout','POST'); showLogin('Signed out.');
 },'Sign-out failed. Please retry.'));
 void action(refresh);
-setInterval(() => { if (signedIn && !document.hidden) void action(refresh,'Refresh failed; results may be stale.'); },30000);
+setInterval(() => { if (signedIn && !document.hidden && !auditOpen) void action(refresh,'Refresh failed; results may be stale.'); },30000);
 """
 
 @router.get("/customer", include_in_schema=False)
