@@ -1,8 +1,8 @@
 # REVIEW ONLY: do not enable until firewall and identity checks pass.
 [Unit]
 Description=Private SiteGuard audit socket
-BindsTo=siteguard-audit-firewall.service
-After=siteguard-audit-firewall.service
+BindsTo=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+After=siteguard-audit-firewall.service siteguard-audit-watchdog.service
 
 [Socket]
 ListenStream=/run/siteguard-audit.sock
