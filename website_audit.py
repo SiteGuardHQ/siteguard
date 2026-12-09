@@ -12,6 +12,8 @@ class PageMetadata(HTMLParser):
         self.title = False
         self.meta = set()
         self.canonical = False
+        self.jsonld = False
+        self.robots = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -21,6 +23,10 @@ class PageMetadata(HTMLParser):
             return
         if tag == "title":
             self.in_title = True
+        if tag == "script" and (attrs.get("type") or "").strip().lower() == "application/ld+json":
+            self.jsonld = True
+        if tag == "meta" and (attrs.get("name") or "").strip().lower() in {"robots", "googlebot", "bingbot", "oai-searchbot"}:
+            self.robots.append((attrs.get("content") or "").lower())
         if tag == "meta" and (attrs.get("content") or "").strip():
             self.meta.add((attrs.get("name") or "").strip().lower())
         if tag == "link" and "canonical" in (attrs.get("rel") or "").lower().split():
@@ -60,6 +66,10 @@ def assess(html: str, headers: Mapping[str, str]) -> dict:
         "csp_present": bool(normalized.get("content-security-policy")),
         "nosniff_present": normalized.get("x-content-type-options", "").lower() == "nosniff",
     }
+    directives = parser.robots + [normalized.get("x-robots-tag", "").lower()]
+    import re
+    discovery = {"jsonld_tag_present": parser.jsonld,
+                 "possible_noindex": any(re.search(r"\b(?:noindex|none)\b", value) for value in directives)}
     passed = sum(checks.values())
-    return {"checks": checks, "passed": passed, "total": len(checks),
+    return {"discovery": discovery, "checks": checks, "passed": passed, "total": len(checks),
             "presence_score": round(100 * passed / len(checks))}
