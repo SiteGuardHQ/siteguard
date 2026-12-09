@@ -82,3 +82,20 @@ class CustomerAPITests(unittest.TestCase):
                     denied = a.get("/api/customer/history")
                     self.assertEqual(denied.status_code, 401)
                     self.assertEqual(denied.headers["cache-control"], "no-store")
+
+    def test_audit_endpoint_private_gate_and_authentication(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+            "SITEGUARD_CUSTOMER_API": "1",
+            "SITEGUARD_PRIVATE_PILOT": "1",
+            "SITEGUARD_CUSTOMER_AUDITS": "0",
+            "SITEGUARD_ACCOUNTS_DB": str(Path(folder) / "accounts.db"),
+        }):
+            with TestClient(app, base_url="https://siteguard.test") as client:
+                endpoint = "/api/customer/sites/test/audits"
+                self.assertEqual(client.get(endpoint).status_code, 404)
+                with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_AUDITS": "1"}):
+                    response = client.get(endpoint)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
+                    with patch.dict(os.environ, {"SITEGUARD_PRIVATE_PILOT": "0"}):
+                        self.assertEqual(client.get(endpoint).status_code, 404)
