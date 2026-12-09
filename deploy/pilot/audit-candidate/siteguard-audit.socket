@@ -1,0 +1,15 @@
+# REVIEW ONLY: do not enable until firewall and identity checks pass.
+[Unit]
+Description=Private SiteGuard audit socket
+BindsTo=siteguard-audit-firewall.service
+After=siteguard-audit-firewall.service
+
+[Socket]
+ListenStream=/run/siteguard-audit.sock
+SocketUser=ubuntu
+SocketGroup=ubuntu
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+Backlog=1
+RemoveOnStop=yes
