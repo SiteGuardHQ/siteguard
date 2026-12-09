@@ -1,0 +1,12 @@
+# Review only: enable after successful manual backup and restore rehearsal.
+[Unit]
+Description=Daily SiteGuard customer database backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+Unit=siteguard-accounts-backup.service
+
+[Install]
+WantedBy=timers.target
