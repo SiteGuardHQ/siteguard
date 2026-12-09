@@ -1,0 +1,21 @@
+# Review only: manually start after backup, approval and isolation tests.
+[Unit]
+Description=SiteGuard approved audit broker
+BindsTo=siteguard-audit.socket
+After=siteguard-audit.socket
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/siteguard
+Environment=SITEGUARD_AUDIT_WORKER=1
+Environment=SITEGUARD_PRIVATE_PILOT=1
+Environment=SITEGUARD_ISOLATED_AUDIT=1
+Environment=SITEGUARD_ACCOUNTS_DB=/home/ubuntu/siteguard-private/accounts.db
+ExecStart=/home/ubuntu/siteguard/.venv/bin/python -E -s -B audit_worker.py
+TimeoutStartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
