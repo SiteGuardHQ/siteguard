@@ -1,0 +1,32 @@
+# REVIEW ONLY: requires dedicated verified firewall and resolver configuration.
+[Unit]
+Description=SiteGuard isolated audit connection
+BindsTo=siteguard-audit-firewall.service
+After=siteguard-audit-firewall.service
+
+[Service]
+Type=exec
+User=siteguard-audit
+Group=siteguard-audit
+WorkingDirectory=/opt/siteguard-audit
+ExecStart=/usr/bin/python3 -I /opt/siteguard-audit/entry.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=12
+TimeoutStopSec=2
+MemoryMax=96M
+CPUQuota=50%
+TasksMax=8
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET
+CapabilityBoundingSet=
+UMask=0077
+InaccessiblePaths=-/run -/var/lib -/home
