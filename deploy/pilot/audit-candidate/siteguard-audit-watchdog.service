@@ -1,0 +1,19 @@
+# Review only; requires independently verified audit firewall.
+[Unit]
+Description=SiteGuard audit firewall watchdog
+BindsTo=siteguard-audit-firewall.service
+After=siteguard-audit-firewall.service
+Before=siteguard-audit.socket
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/python3 -I -B /opt/siteguard-audit-firewall/firewall_watchdog.py
+WatchdogSec=20
+TimeoutStartSec=20
+Restart=no
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
