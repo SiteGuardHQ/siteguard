@@ -19,7 +19,7 @@ HTML = """<!doctype html>
 <title>SiteGuard | Customer workspace</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf4ff;font:16px/1.6 system-ui,sans-serif}main{max-width:800px;margin:auto;padding:24px}h1{font-size:clamp(30px,6vw,44px);line-height:1.15}h2{font-size:22px}p,small{color:#afc0d5}.brand{color:#80e6bf;font-weight:800;letter-spacing:.08em}.panel,article{background:#142238;border:1px solid #293d55;border-radius:16px;padding:20px;margin:16px 0}form{display:grid;gap:10px}input,button{font:inherit;border-radius:8px;padding:12px}input{background:#0b1220;color:#edf4ff;border:1px solid #60758d;min-width:0;width:100%}button{background:#80e6bf;color:#09271e;border:0;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:#edf4ff;border:1px solid #60758d}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #80e6bf;outline-offset:3px}.toolbar{display:flex;flex-wrap:wrap;gap:10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.metric{background:#0e192b;padding:12px;border-radius:8px}.metric strong{display:block;font-size:24px}.good{color:#80e6bf}.bad{color:#fda4af}article{overflow-wrap:anywhere}[hidden]{display:none!important}#message{min-height:1.6em}#login{max-width:440px}
 </style><script defer src="/customer.js"></script></head><body><main>
-<div class="brand">◇ SITEGUARD</div><h1>Customer workspace</h1><p>Private pilot · Website availability, response times and SSL certificates</p>
+<div class="brand">◇ SITEGUARDHQ</div><h1>Customer workspace</h1><p>Private pilot · Website availability, response times and SSL certificates</p>
 <p id="message" role="status" aria-live="polite">Checking your session…</p>
 <section id="login" class="panel" hidden><h2>Sign in</h2><p>Access is limited to invited accounts. Public registration is not available here.</p>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
@@ -102,7 +102,37 @@ function render(sites, history) {
                 await refresh(); message('Website removed.');
             });
         });
-        card.append(remove); list.append(card);
+        const audit = node('button','View audit history','secondary');
+        audit.type = 'button';
+        const report = node('div','');
+        audit.addEventListener('click', () => void action(async () => {
+            report.replaceChildren();
+            let data;
+            try { data = await request('sites/'+encodeURIComponent(site.id)+'/audits'); }
+            catch (error) {
+                if (error.status === 404) { report.append(node('p','Website audits are not enabled yet.')); return; }
+                throw error;
+            }
+            report.append(node('h3','Website audit history'));
+            if (!data.audits.length) report.append(node('p','No audit results available yet.'));
+            const labels = {page_title:'Page title',meta_description:'Meta description',canonical:'Canonical URL',viewport:'Mobile viewport',hsts_present:'HSTS header',csp_present:'Content Security Policy',nosniff_present:'NoSniff header'};
+            for (const entry of data.audits) {
+                const section = node('section','');
+                const at = Date.parse(entry.checked_at);
+                section.append(node('h4',Number.isFinite(at)?new Date(at).toLocaleString():'Time unavailable'));
+                if (entry.state !== 'assessed') section.append(node('p','Assessment unavailable — no score.'));
+                else {
+                    const a = entry.assessment;
+                    section.append(node('strong','Metadata and header presence: '+a.passed+'/'+a.total+' ('+a.presence_score+'/100)'));
+                    for (const [key,label] of Object.entries(labels)) section.append(node('p',label+': '+(a.checks[key]?'Present':'Review')));
+                    section.append(node('p',a.discovery.possible_noindex?'Possible indexing restriction — review intent.':'No matching indexing restriction detected.'));
+                    section.append(node('p',a.discovery.jsonld_tag_present?'Structured data tag detected (not validated).':'Structured data tag not detected.'));
+                    section.append(node('small','Presence checks only, not a security certification or ranking prediction.'));
+                }
+                report.append(section);
+            }
+        },'Unable to load audit history.'));
+        card.append(audit, report, remove); list.append(card);
     }
 }
 function setBusy(value) {
