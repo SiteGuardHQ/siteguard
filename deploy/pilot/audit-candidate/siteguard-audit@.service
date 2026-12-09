@@ -1,8 +1,8 @@
 # REVIEW ONLY: requires dedicated verified firewall and resolver configuration.
 [Unit]
 Description=SiteGuard isolated audit connection
-BindsTo=siteguard-audit-firewall.service
-After=siteguard-audit-firewall.service
+BindsTo=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+After=siteguard-audit-firewall.service siteguard-audit-watchdog.service
 
 [Service]
 Type=exec
