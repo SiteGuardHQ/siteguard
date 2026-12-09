@@ -1,0 +1,15 @@
+# Review only; root-owned reviewed policy required.
+[Unit]
+Description=Prepare and verify SiteGuard audit firewall
+Before=siteguard-audit-watchdog.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/siteguard-audit-firewall/firewall_guard.py prepare
+RemainAfterExit=yes
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
