@@ -168,3 +168,18 @@ def website_report_download(site_id: str, request: Request, response: Response):
                  "Content-Disposition": 'attachment; filename="siteguard-report.txt"',
                  "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.get("/allowance")
+def website_allowance(request: Request, response: Response):
+    from contextlib import closing
+    from customer_sites import owner, connect_sites
+    from entitlements import site_limit
+    try:
+        account = owner(path(), request.cookies.get(COOKIE))
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized")
+    with closing(connect_sites(path())) as db:
+        limit = site_limit(db, account)
+    response.headers["Cache-Control"] = "no-store"
+    return {"site_limit": limit}
