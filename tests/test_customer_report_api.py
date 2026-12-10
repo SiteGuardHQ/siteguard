@@ -37,3 +37,22 @@ class CustomerReportAPITests(unittest.TestCase):
             self.assertEqual(response.json()["report"]["recommendations"], [])
             self.assertEqual(read.call_args.kwargs["limit"], 1)
             self.assertEqual(read.call_args.args[2], "example")
+
+    def test_download_unavailable_assessment(self):
+        with patch("customer_audits.read_audits", return_value=[{"checked_at": "2026-01-01T00:00:00+00:00", "state": "unavailable"}]):
+            response = self.client.get(self.url + "/download")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(response.headers["content-disposition"], 'attachment; filename="siteguard-report.txt"')
+            self.assertTrue(response.headers["content-type"].startswith("text/plain"))
+            self.assertIn("no conclusions", response.text)
+
+    def test_download_unauthorized(self):
+        with patch("customer_audits.read_audits", side_effect=PermissionError):
+            self.assertEqual(self.client.get(self.url + "/download").status_code, 401)
+
+    def test_download_disabled(self):
+        with patch.dict("os.environ", {"SITEGUARD_CUSTOMER_AUDITS": "0"}):
+            with patch("customer_audits.read_audits") as read:
+                self.assertEqual(self.client.get(self.url + "/download").status_code, 404)
+                read.assert_not_called()

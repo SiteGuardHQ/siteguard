@@ -150,3 +150,21 @@ def website_report(site_id: str, request: Request, response: Response):
     except ValueError:
         raise HTTPException(503, "Report unavailable", headers={"Cache-Control": "no-store"})
     return {"checked_at": records[0]["checked_at"], "report": report}
+
+
+@router.get("/sites/{site_id}/report/download")
+def website_report_download(site_id: str, request: Request, response: Response):
+    from fastapi.responses import PlainTextResponse
+    from audit_report import render_text
+    data = website_report(site_id, request, response)
+    report = data["report"]
+    if report["state"] == "assessed":
+        body = render_text(report)
+    else:
+        body = "SiteGuardHQ | Offline website assessment\nAssessment unavailable; no conclusions can be drawn.\n"
+    return PlainTextResponse(
+        "Assessment time: " + data["checked_at"] + "\n" + body,
+        headers={"Cache-Control": "no-store",
+                 "Content-Disposition": 'attachment; filename="siteguard-report.txt"',
+                 "X-Content-Type-Options": "nosniff"},
+    )

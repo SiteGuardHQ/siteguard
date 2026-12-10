@@ -167,6 +167,12 @@ function render(sites, history) {
             if (result.recommendations.length) report.append(items);
             else report.append(node('p','No recommendations from these limited checks.'));
             report.append(node('small',result.limitations));
+            const download = node('a','Download latest report (.txt)');
+            download.href = '/api/customer/sites/'+encodeURIComponent(site.id)+'/report/download';
+            download.download = 'siteguard-report.txt';
+            download.style.color = '#80e6bf';
+            report.append(node('p',''));
+            report.lastChild.append(download);
         },'Unable to load website recommendations.'));
         closeAudit.textContent = 'Close audit or recommendations';
         card.append(audit, recommendations, closeAudit, report, remove); list.append(card);
