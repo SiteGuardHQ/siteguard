@@ -24,7 +24,7 @@ HTML = """<!doctype html>
 <section id="login" class="panel" hidden><h2>Sign in</h2><p>Access is limited to invited accounts. Public registration is not available here.</p>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
 <section id="workspace" hidden><div class="grid"><div class="metric">Saved websites<strong id="count">0 / 5</strong></div><div class="metric">Target interval<strong>15 min</strong></div></div>
-<div class="panel"><h2>Add a website</h2><p>Private pilot: ask the operator to approve each exact website URL for your account before adding it. Only submit websites you own or are authorised to monitor. Do not include query strings or secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
+<section class="panel" aria-labelledby="getting-started"><h2 id="getting-started">Getting started</h2><ol><li>Ask your SiteGuard operator to approve the exact website URL.</li><li>Add the approved website below.</li><li>Wait for the first monitoring result, then review availability and certificate status.</li><li>When an audit is available, open View recommendations to review improvements and download a report.</li></ol><p>Monitoring and audits depend on the pilot worker being enabled. Results are sampled checks, not a guaranteed uptime service.</p></section><div class="panel"><h2>Add a website</h2><p>Private pilot: ask the operator to approve each exact website URL for your account before adding it. Only submit websites you own or are authorised to monitor. Do not include query strings or secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
 <div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div><h2>Recent alerts</h2><p>In-dashboard notifications only. Email delivery is not enabled.</p><div id="alerts"></div></section>
 <noscript><p>JavaScript is required to use this workspace.</p></noscript></main></body></html>"""
 
@@ -66,7 +66,7 @@ function render(sites, history) {
     siteCount = sites.length;
     $('count').textContent = siteCount + ' / 5';
     const list = $('sites'); list.replaceChildren();
-    if (!sites.length) list.append(node('p','No websites added yet.'));
+    if (!sites.length) list.append(node('p','No websites added yet. Ask your operator to approve a website, then add it using the form above.'));
     for (const site of sites) {
         const card = node('article','');
         card.append(node('h2',site.url));
@@ -94,7 +94,7 @@ function render(sites, history) {
             if (!Number.isFinite(at) || Date.now()-at > 45*60000 || at-Date.now() > 60000) card.append(node('p','Monitoring result may be stale.','bad'));
             const available = 100*checks.filter(c => c.healthy === true).length/checks.length;
             card.append(node('p','Observed availability: '+available.toFixed(1)+'% ('+checks.length+' recent checks; not time-based uptime).'));
-        } else card.append(node('p','Pending first check.'));
+        } else card.append(node('p','Waiting for the first monitoring result. If this persists, ask your operator whether monitoring is enabled.'));
         const remove = node('button','Remove website','secondary');
         remove.type = 'button';
         remove.addEventListener('click',() => {
@@ -145,7 +145,7 @@ function render(sites, history) {
             let data;
             try { data = await request('sites/'+encodeURIComponent(site.id)+'/report'); }
             catch (error) {
-                if (error.status === 404) { report.append(node('p','No website report available yet.')); return; }
+                if (error.status === 404) { report.append(node('p','No website report available yet. Audits may be disabled or the first assessment may still be pending.')); return; }
                 throw error;
             }
             const result = data.report;
@@ -238,7 +238,7 @@ $('site-form').addEventListener('submit',event => {
     event.preventDefault();
     void action(async () => {
         await request('sites','POST',{url:$('url').value});
-        $('url').value=''; await refresh(); message('Website saved. Awaiting monitoring.');
+        $('url').value=''; await refresh(); message('Website saved. Monitoring results will appear after the worker completes a check.');
     },'Unable to add website. Check operator approval, the URL and five-site limit.');
 });
 $('refresh').addEventListener('click',() => void action(refresh,'Refresh failed; results may be stale.'));
