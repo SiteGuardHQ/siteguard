@@ -12,6 +12,10 @@ The browser demo uses simulated data; real monitoring is available through the s
 
 [Quick start](#quick-start) · [Docker](#docker-quick-start) · [Contribute](CONTRIBUTING.md) · [Support SiteGuard](SUPPORT.md)
 
+## Help sustain SiteGuard
+
+If SiteGuard saves you time, consider [supporting its development](SUPPORT.md). Contributions help maintain the free MIT-licensed project, improve reliability and expand documentation. Sponsorship enrollment is pending; starring, sharing and contributing are welcome today.
+
 ## Current features
 
 - HTTP status and availability checks
