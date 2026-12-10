@@ -2,6 +2,7 @@
 import os
 import sqlite3
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from accounts import authenticate, create_account
 from rate_limits import allow_attempt
@@ -12,7 +13,20 @@ def enabled():
     if os.getenv("SITEGUARD_CUSTOMER_API") != "1":
         raise HTTPException(404)
 
-router = APIRouter(prefix="/api/customer", dependencies=[Depends(enabled)])
+class PrivateResponseRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+        async def private_handler(request):
+            try:
+                response = await handler(request)
+            except HTTPException as exc:
+                exc.headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
+                raise
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        return private_handler
+
+router = APIRouter(prefix="/api/customer", dependencies=[Depends(enabled)], route_class=PrivateResponseRoute)
 COOKIE = "__Host-siteguard"
 
 def path():
