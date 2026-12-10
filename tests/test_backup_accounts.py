@@ -2,6 +2,8 @@ import importlib.util
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 from contextlib import closing
 
@@ -57,5 +59,37 @@ class BackupTests(unittest.TestCase):
             dest = root / "backups"
             dest.mkdir(mode=0o700)
             with self.assertRaises(sqlite3.DatabaseError):
+                module.backup(source, dest)
+            self.assertEqual(list(dest.iterdir()), [])
+
+    def test_low_disk_preserves_existing_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(sqlite3.connect(source)) as db:
+                db.execute("CREATE TABLE records (value TEXT)")
+            existing = dest / "manual.db"
+            existing.write_bytes(b"preserve")
+            with patch.object(module.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+                with self.assertRaisesRegex(RuntimeError, "Insufficient free space"):
+                    module.backup(source, dest)
+            self.assertEqual(list(dest.iterdir()), [existing])
+            self.assertEqual(existing.read_bytes(), b"preserve")
+
+    def test_invalid_foreign_keys_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(sqlite3.connect(source)) as db:
+                db.execute("PRAGMA foreign_keys=OFF")
+                db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+                db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+                db.execute("INSERT INTO child VALUES (99)")
+                db.commit()
+            with self.assertRaisesRegex(RuntimeError, "foreign-key"):
                 module.backup(source, dest)
             self.assertEqual(list(dest.iterdir()), [])
