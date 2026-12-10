@@ -129,3 +129,42 @@ def website_audits(site_id: str, request: Request, response: Response):
         raise HTTPException(401, "Unauthorized")
     response.headers["Cache-Control"] = "no-store"
     return {"audits": records}
+
+
+@router.get("/sites/{site_id}/report")
+def website_report(site_id: str, request: Request, response: Response):
+    """Return the latest approved, account-scoped saved assessment only."""
+    if os.getenv("SITEGUARD_CUSTOMER_AUDITS") != "1" or os.getenv("SITEGUARD_PRIVATE_PILOT") != "1":
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
+    from customer_audits import read_audits
+    from audit_report import report_from_saved_audit
+    try:
+        records = read_audits(path(), request.cookies.get(COOKIE), site_id, limit=1)
+    except PermissionError:
+        raise HTTPException(401, "Unauthorized", headers={"Cache-Control": "no-store"})
+    response.headers["Cache-Control"] = "no-store"
+    if not records:
+        raise HTTPException(404, "Report not available", headers={"Cache-Control": "no-store"})
+    try:
+        report = report_from_saved_audit(records[0])
+    except ValueError:
+        raise HTTPException(503, "Report unavailable", headers={"Cache-Control": "no-store"})
+    return {"checked_at": records[0]["checked_at"], "report": report}
+
+
+@router.get("/sites/{site_id}/report/download")
+def website_report_download(site_id: str, request: Request, response: Response):
+    from fastapi.responses import PlainTextResponse
+    from audit_report import render_text
+    data = website_report(site_id, request, response)
+    report = data["report"]
+    if report["state"] == "assessed":
+        body = render_text(report)
+    else:
+        body = "SiteGuardHQ | Offline website assessment\nAssessment unavailable; no conclusions can be drawn.\n"
+    return PlainTextResponse(
+        "Assessment time: " + data["checked_at"] + "\n" + body,
+        headers={"Cache-Control": "no-store",
+                 "Content-Disposition": 'attachment; filename="siteguard-report.txt"',
+                 "X-Content-Type-Options": "nosniff"},
+    )

@@ -137,7 +137,45 @@ function render(sites, history) {
         const closeAudit = node('button','Close audit history','secondary');
         closeAudit.type = 'button';
         closeAudit.addEventListener('click', () => { report.replaceChildren(); auditOpen = false; });
-        card.append(audit, closeAudit, report, remove); list.append(card);
+        const recommendations = node('button','View recommendations','secondary');
+        recommendations.type = 'button';
+        recommendations.addEventListener('click', () => void action(async () => {
+            auditOpen = true;
+            report.replaceChildren();
+            let data;
+            try { data = await request('sites/'+encodeURIComponent(site.id)+'/report'); }
+            catch (error) {
+                if (error.status === 404) { report.append(node('p','No website report available yet.')); return; }
+                throw error;
+            }
+            const result = data.report;
+            report.append(node('h3','Website recommendations'));
+            const at = Date.parse(data.checked_at);
+            report.append(node('p','Assessment time: '+(Number.isFinite(at)?new Date(at).toLocaleString():'Unavailable')));
+            if (result.state !== 'assessed') {
+                report.append(node('p','Assessment unavailable — no conclusions can be drawn.'));
+                return;
+            }
+            const a = result.assessment;
+            report.append(node('strong','Metadata and header presence: '+a.passed+'/'+a.total+' ('+a.presence_score+'/100)'));
+            const priorities = {review_first:'Review first',review:'Review',optional:'Optional'};
+            const items = node('ul','');
+            for (const item of result.recommendations) {
+                const priority = Object.hasOwn(priorities,item.priority)?priorities[item.priority]:'Review';
+                items.append(node('li',priority+' · '+item.category+': '+item.action));
+            }
+            if (result.recommendations.length) report.append(items);
+            else report.append(node('p','No recommendations from these limited checks.'));
+            report.append(node('small',result.limitations));
+            const download = node('a','Download latest report (.txt)');
+            download.href = '/api/customer/sites/'+encodeURIComponent(site.id)+'/report/download';
+            download.download = 'siteguard-report.txt';
+            download.style.color = '#80e6bf';
+            report.append(node('p',''));
+            report.lastChild.append(download);
+        },'Unable to load website recommendations.'));
+        closeAudit.textContent = 'Close audit or recommendations';
+        card.append(audit, recommendations, closeAudit, report, remove); list.append(card);
     }
 }
 function setBusy(value) {
