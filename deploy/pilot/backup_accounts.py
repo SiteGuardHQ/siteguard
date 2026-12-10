@@ -2,6 +2,7 @@
 import argparse
 import os
 import sqlite3
+import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,11 @@ def backup(source, destination):
     stat = destination.stat()
     if stat.st_uid != os.geteuid() or stat.st_mode & 0o077:
         raise PermissionError("Backup directory must be private and owned by operator")
+    # Conservative preflight; concurrent database growth can still exhaust disk.
+    wal = source.with_name(source.name + "-wal")
+    estimated = source.stat().st_size + (wal.stat().st_size if wal.exists() else 0)
+    if shutil.disk_usage(destination).free < 1024**3 + 2 * estimated:
+        raise RuntimeError("Insufficient free space for backup")
     fd, name = tempfile.mkstemp(prefix=".accounts-", suffix=".db", dir=destination)
     os.close(fd)
     temporary = Path(name)
@@ -25,6 +31,8 @@ def backup(source, destination):
                 live.backup(snapshot)
                 if snapshot.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                     raise RuntimeError("Backup integrity check failed")
+                if snapshot.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                    raise RuntimeError("Backup foreign-key check failed")
         with temporary.open("rb") as handle:
             os.fsync(handle.fileno())
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
