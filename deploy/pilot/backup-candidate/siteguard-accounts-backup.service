@@ -1,13 +1,13 @@
 # Review only: install trusted root-owned utility and provision private directory first.
 [Unit]
 Description=Verified SiteGuard customer database backup
-ConditionPathIsDirectory=/home/ubuntu/siteguard-private/backups
+AssertPathIsDirectory=/home/ubuntu/siteguard-private/scheduled-backups
 
 [Service]
 Type=oneshot
 User=ubuntu
 Group=ubuntu
-ExecStart=/usr/bin/python3 -I -B /opt/siteguard-backup/backup_accounts.py /home/ubuntu/siteguard-private/accounts.db /home/ubuntu/siteguard-private/backups
+ExecStart=/usr/bin/python3 -I -B /opt/siteguard-backup/backup_accounts.py /home/ubuntu/siteguard-private/accounts.db /home/ubuntu/siteguard-private/scheduled-backups
 TimeoutStartSec=300
 TimeoutStopSec=10
 UMask=0077
@@ -16,6 +16,6 @@ PrivateTmp=true
 PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/ubuntu/siteguard-private/backups
+ReadWritePaths=/home/ubuntu/siteguard-private/scheduled-backups
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=

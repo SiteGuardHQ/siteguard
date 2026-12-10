@@ -1,0 +1,12 @@
+# Review only: do not enable until audit isolation and reboot gates pass.
+[Unit]
+Description=Check for due approved SiteGuard weekly audits
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=15min
+RandomizedDelaySec=60
+Unit=siteguard-audit-worker.service
+
+[Install]
+WantedBy=timers.target

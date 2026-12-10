@@ -1,9 +1,12 @@
 import importlib.util
+import fcntl
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 from contextlib import closing
 
@@ -55,7 +58,7 @@ class BackupTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=10, check=True,
             )
             final = Path(result.stdout.strip())
-            self.assertEqual(list(dest.iterdir()), [final])
+            self.assertCountEqual(dest.iterdir(), [dest / ".backup.lock", final])
             self.assertEqual(final.stat().st_mode & 0o777, 0o600)
             with closing(sqlite3.connect(final)) as restored:
                 self.assertEqual(restored.execute("SELECT count(*) FROM accounts").fetchone(), (0,))
@@ -73,7 +76,7 @@ class BackupTests(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Expected a SiteGuard customer accounts database", result.stderr)
-            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual(list(dest.iterdir()), [dest / ".backup.lock"])
             with closing(sqlite3.connect(source)) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM snapshots").fetchone(), (1,))
 
@@ -87,7 +90,7 @@ class BackupTests(unittest.TestCase):
                 db.execute("CREATE TABLE accounts (id TEXT PRIMARY KEY)")
             with self.assertRaisesRegex(ValueError, "Expected a SiteGuard customer accounts database"):
                 module.backup(source, dest)
-            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual(list(dest.iterdir()), [dest / ".backup.lock"])
 
     def test_reject_public_directory(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -100,7 +103,7 @@ class BackupTests(unittest.TestCase):
             dest.chmod(0o755)
             with self.assertRaises(PermissionError):
                 module.backup(source, dest)
-            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual([p for p in dest.iterdir() if p.name != '.backup.lock'], [])
 
     def test_invalid_database(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -111,4 +114,70 @@ class BackupTests(unittest.TestCase):
             dest.mkdir(mode=0o700)
             with self.assertRaises(sqlite3.DatabaseError):
                 module.backup(source, dest)
-            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual([p for p in dest.iterdir() if p.name != '.backup.lock'], [])
+
+    def test_low_disk_preserves_existing_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(sqlite3.connect(source)) as db:
+                db.execute("CREATE TABLE records (value TEXT)")
+            existing = dest / "manual.db"
+            existing.write_bytes(b"preserve")
+            with patch.object(module.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+                with self.assertRaisesRegex(RuntimeError, "Insufficient free space"):
+                    module.backup(source, dest)
+            self.assertEqual([p for p in dest.iterdir() if p.name != '.backup.lock'], [existing])
+            self.assertEqual(existing.read_bytes(), b"preserve")
+
+    def test_invalid_foreign_keys_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(connect_accounts(source)) as db:
+                db.execute("PRAGMA foreign_keys=OFF")
+                db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+                db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+                db.execute("INSERT INTO child VALUES (99)")
+                db.commit()
+            with self.assertRaisesRegex(RuntimeError, "foreign-key"):
+                module.backup(source, dest)
+            self.assertEqual([p for p in dest.iterdir() if p.name != '.backup.lock'], [])
+
+    def test_concurrent_backup_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(connect_accounts(source)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM accounts").fetchone(), (0,))
+            lock = dest / ".backup.lock"
+            lock.touch(mode=0o600)
+            with lock.open("r+b") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(RuntimeError, "Backup already running"):
+                    module.backup(source, dest)
+                self.assertEqual(list(dest.iterdir()), [lock])
+            self.assertTrue(module.backup(source, dest).is_file())
+
+    def test_unsafe_lock_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "live.db"
+            dest = root / "backups"
+            dest.mkdir(mode=0o700)
+            with closing(sqlite3.connect(source)) as db:
+                db.execute("CREATE TABLE records (value TEXT)")
+            target = root / "preserve"
+            target.write_bytes(b"unchanged")
+            lock = dest / ".backup.lock"
+            lock.symlink_to(target)
+            with self.assertRaises(OSError):
+                module.backup(source, dest)
+            self.assertEqual(target.read_bytes(), b"unchanged")
+            self.assertEqual(list(dest.iterdir()), [lock])
