@@ -1,5 +1,6 @@
 """Build plain-text recommendations from offline audit results."""
 from website_audit import assess
+from customer_audits import clean_result
 
 ACTIONS = {
     "page_title": ("SEO", "Add a descriptive page title."),
@@ -12,7 +13,11 @@ ACTIONS = {
 }
 
 def build_report(html, headers):
-    result = assess(html, headers)
+    return report_from_assessment(assess(html, headers))
+
+
+def report_from_assessment(result):
+    result = clean_result({'state': 'assessed', 'assessment': result})['assessment']
     recommendations = []
     if result["discovery"]["possible_noindex"]:
         recommendations.append({"priority": "review_first", "category": "Discovery",
@@ -36,3 +41,12 @@ def render_text(report):
     if not report["recommendations"]:
         lines.append("- No recommendations from these limited checks.")
     return "\n".join(lines) + "\n"
+
+
+def report_from_saved_audit(entry):
+    """Build a report from validated stored indicators, without network access."""
+    result = clean_result(entry)
+    if result["state"] == "unavailable":
+        return {"state": "unavailable", "assessment": None, "recommendations": [],
+                "limitations": "Assessment unavailable; no conclusions can be drawn."}
+    return {"state": "assessed", **report_from_assessment(result["assessment"])}
