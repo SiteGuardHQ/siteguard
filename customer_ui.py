@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
 def enabled():
-    if os.getenv("SITEGUARD_CUSTOMER_API") != "1" or os.getenv("SITEGUARD_CUSTOMER_UI") != "1":
+    if os.getenv("SITEGUARD_CUSTOMER_API") != "1" or os.getenv("SITEGUARD_CUSTOMER_UI") != "1" or os.getenv("SITEGUARD_PRIVATE_PILOT") != "1":
         raise HTTPException(404, headers={"Cache-Control": "no-store"})
 
 router = APIRouter(dependencies=[Depends(enabled)])

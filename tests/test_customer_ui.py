@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 from api import app
 
 class CustomerUITests(unittest.TestCase):
-    def test_both_flags_required(self):
+    def test_all_flags_required(self):
         with TestClient(app) as client:
-            for api, ui in (("0","0"), ("1","0"), ("0","1")):
-                with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API":api,"SITEGUARD_CUSTOMER_UI":ui}):
+            for api, ui, pilot in (("0","0","1"), ("1","0","1"), ("0","1","1"), ("1","1","0")):
+                with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API":api,"SITEGUARD_CUSTOMER_UI":ui,"SITEGUARD_PRIVATE_PILOT":pilot}):
                     for path in ("/customer","/customer.js"):
                         with self.subTest(api=api,ui=ui,path=path):
                             response=client.get(path)
@@ -16,7 +16,7 @@ class CustomerUITests(unittest.TestCase):
                             self.assertEqual(response.headers["cache-control"],"no-store")
 
     def test_private_workspace_assets(self):
-        with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API":"1","SITEGUARD_CUSTOMER_UI":"1","SITEGUARD_REGISTRATION":"0"}):
+        with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API":"1","SITEGUARD_CUSTOMER_UI":"1","SITEGUARD_REGISTRATION":"0","SITEGUARD_PRIVATE_PILOT":"1"}):
             with TestClient(app,base_url="https://siteguard.test") as client:
                 page=client.get("/customer")
                 script=client.get("/customer.js")
@@ -35,3 +35,8 @@ class CustomerUITests(unittest.TestCase):
                 self.assertNotIn("innerHTML",script.text)
                 self.assertEqual(client.get("/api/customer/sites").status_code,401)
                 self.assertEqual(client.get("/api/customer/history").status_code,401)
+
+                for path in ("/api/customer/sites", "/api/customer/history", "/api/customer/allowance"):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
