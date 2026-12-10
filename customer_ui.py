@@ -30,7 +30,7 @@ HTML = """<!doctype html>
 
 JS = """'use strict';
 const $ = id => document.getElementById(id);
-let signedIn = false, busy = false, siteCount = 0;
+let signedIn = false, busy = false, siteCount = 0, siteLimit = 5;
 let auditOpen = false;
 function message(text) { $('message').textContent = text; }
 function showLogin(text) {
@@ -64,7 +64,7 @@ function node(tag, text, className) {
 }
 function render(sites, history) {
     siteCount = sites.length;
-    $('count').textContent = siteCount + ' / 5';
+    $('count').textContent = siteCount + ' / ' + siteLimit;
     const list = $('sites'); list.replaceChildren();
     if (!sites.length) list.append(node('p','No websites added yet. Ask your operator to approve a website, then add it using the form above.'));
     for (const site of sites) {
@@ -181,7 +181,7 @@ function render(sites, history) {
 function setBusy(value) {
     busy = value;
     document.querySelectorAll('button').forEach(button => {button.disabled = value;});
-    $('add').disabled = value || siteCount >= 5;
+    $('add').disabled = value || siteCount >= siteLimit;
 }
 function renderAlerts(alerts) {
     const list = $('alerts'); list.replaceChildren();
@@ -199,7 +199,8 @@ function renderAlerts(alerts) {
 }
 async function refresh() {
     auditOpen = false;
-    const [sites, history, alerts] = await Promise.all([request('sites'),request('history'),request('alerts')]);
+    const [sites, history, alerts, allowance] = await Promise.all([request('sites'),request('history'),request('alerts'),request('allowance')]);
+    siteLimit = allowance.site_limit;
     render(sites.sites,history.snapshots);
     renderAlerts(alerts.alerts);
     signedIn = true; $('login').hidden = true; $('workspace').hidden = false;
@@ -239,7 +240,7 @@ $('site-form').addEventListener('submit',event => {
     void action(async () => {
         await request('sites','POST',{url:$('url').value});
         $('url').value=''; await refresh(); message('Website saved. Monitoring results will appear after the worker completes a check.');
-    },'Unable to add website. Check operator approval, the URL and five-site limit.');
+    },'Unable to add website. Check operator approval, the URL and your website allowance.');
 });
 $('refresh').addEventListener('click',() => void action(refresh,'Refresh failed; results may be stale.'));
 $('logout').addEventListener('click',() => void action(async () => {
