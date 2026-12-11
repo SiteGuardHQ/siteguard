@@ -3,7 +3,7 @@
 Review-only operator procedure. Do not enable scheduling or restore production until rehearsed.
 
 ## Backup
-Use the trusted backup_accounts.py utility as the database owner with the configured accounts database and a dedicated owner-only 0700 backup directory outside the repository. Run with a bounded execution timeout. Check exit status, available disk space and resulting 0600 file. Never upload customer databases to GitHub or public artifacts. Keep an independently encrypted off-host copy before relying on this for disaster recovery.
+Use the trusted backup_accounts.py utility as the database owner with the configured accounts database and a dedicated owner-only 0700 backup directory outside the repository. Run with a bounded execution timeout. Check exit status, available disk space and resulting 0600 file. The helper rejects snapshots without the customer accounts table and its required columns, including owner monitoring-only databases. Never upload customer databases to GitHub or public artifacts. Keep an independently encrypted off-host copy before relying on this for disaster recovery.
 
 ## Rehearsal
 Use an isolated private directory and copy a verified backup there. Open the copy with SQLite and check PRAGMA integrity_check (exactly ok), PRAGMA foreign_key_check (no rows), expected schema and record counts. Use a compatible application version with all network workers, timers, email and public endpoints disabled. Test access isolation using synthetic accounts separately. Do not print personal records or credentials.

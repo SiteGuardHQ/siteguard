@@ -52,6 +52,12 @@ def _snapshot(source, destination):
                     raise RuntimeError("Backup integrity check failed")
                 if snapshot.execute("PRAGMA foreign_key_check").fetchone() is not None:
                     raise RuntimeError("Backup foreign-key check failed")
+                columns = {row[1] for row in snapshot.execute("PRAGMA main.table_info(accounts)")}
+                accounts_table = snapshot.execute(
+                    "SELECT 1 FROM main.sqlite_schema WHERE type = 'table' AND name = 'accounts'"
+                ).fetchone()
+                if not accounts_table or not {"id", "email", "password_hash"} <= columns:
+                    raise ValueError("Expected a SiteGuard customer accounts database")
         with temporary.open("rb") as handle:
             os.fsync(handle.fileno())
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
