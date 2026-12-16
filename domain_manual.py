@@ -30,3 +30,39 @@ def set_renewal_date(path, account, site, renewal_date):
             db.execute("""INSERT INTO customer_domain_manual VALUES (?,?,?)
                 ON CONFLICT(site_id) DO UPDATE SET domain=excluded.domain,
                 renewal_date=excluded.renewal_date""",(site,row[1],renewal_date))
+
+
+def process_reminder(path, account, site, now=None):
+    """Send only the most urgent applicable threshold; never backfill old alerts."""
+    from datetime import datetime, timezone
+    from customer_alerts import ensure_alert_tables
+    from customer_email import enqueue_alert
+    now = now or datetime.now(timezone.utc)
+    with closing(connect_sites(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        ensure_tables(db)
+        ensure_manual_tables(db)
+        row = db.execute("""SELECT s.url,m.domain,m.renewal_date,d.state
+            FROM customer_domain_manual m JOIN customer_domains d
+            ON d.site_id=m.site_id AND d.domain=m.domain
+            JOIN customer_sites s ON s.id=m.site_id
+            WHERE s.id=? AND s.account_id=?""",(site,account)).fetchone()
+        if not row or not approved(db,account,row[0]) or row[3]!="unavailable":
+            return False
+        days = (date.fromisoformat(row[2])-now.date()).days
+        threshold = next((n for n in (0,1,7,14,30) if days<=n),None)
+        if threshold is None:
+            return False
+        db.execute("""CREATE TABLE IF NOT EXISTS customer_domain_manual_reminders (
+            site_id TEXT REFERENCES customer_sites(id) ON DELETE CASCADE,
+            domain TEXT, renewal_date TEXT, threshold INTEGER,
+            PRIMARY KEY(site_id,domain,renewal_date,threshold))""")
+        inserted = db.execute("""INSERT OR IGNORE INTO customer_domain_manual_reminders
+            VALUES (?,?,?,?)""",(site,row[1],row[2],threshold)).rowcount
+        if not inserted:
+            return False
+        ensure_alert_tables(db)
+        db.execute("INSERT INTO customer_alerts(site_id,kind,created_at) VALUES (?,?,?)",
+                   (site,"domain_manual_renewal",now.isoformat()))
+        enqueue_alert(db,site,account,"domain_manual_renewal",now)
+        return True
