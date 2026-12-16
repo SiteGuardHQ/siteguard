@@ -64,5 +64,5 @@ def process_reminder(path, account, site, now=None):
         ensure_alert_tables(db)
         db.execute("INSERT INTO customer_alerts(site_id,kind,created_at) VALUES (?,?,?)",
                    (site,"domain_manual_renewal",now.isoformat()))
-        enqueue_alert(db,site,account,"domain_manual_renewal",now)
+        enqueue_alert(db,site,account,"domain_manual_renewal",int(now.timestamp()))
         return True
