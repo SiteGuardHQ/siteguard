@@ -3,6 +3,31 @@ import {useState, useEffect, type FormEvent} from "react";
 
 type Check={site_id:string;healthy:boolean;status:number|null;response_ms:number|null};
 type Snapshot={checked_at:string;results:Check[]};
+type DomainStatus={domain:string|null;state:string;expires_at:string|null;checked_at:string|null};
+function DomainProtection({siteId}:{siteId:string}){
+ const [status,setStatus]=useState<DomainStatus|null>(null);
+ const [message,setMessage]=useState("Checking domain protection…");
+ useEffect(()=>{
+  let active=true;
+  let controller:AbortController|undefined;
+  async function refresh(){
+   if(controller||document.hidden)return;
+   controller=new AbortController();
+   try{
+    const r=await fetch("/api/customer/sites/"+encodeURIComponent(siteId)+"/domain",{cache:"no-store",signal:controller.signal});
+    if(!r.ok){if(active){setStatus(null);setMessage(r.status===404?"Domain protection not enabled or unavailable.":"Domain status unavailable.");}return;}
+    const data=await r.json();
+    if(active){setStatus(data);setMessage("");}
+   }catch{if(active){setStatus(null);setMessage("Domain status unavailable.");}}
+   finally{controller=undefined;}
+  }
+  void refresh();
+  const timer=window.setInterval(()=>void refresh(),30000);
+  return ()=>{active=false;window.clearInterval(timer);controller?.abort();};
+ },[siteId]);
+ const labels:Record<string,string>={valid:"Valid at last check",warning:"Expires soon",expired:"Expiry date passed",unavailable:"Unavailable"};
+ return <section aria-label="Domain protection"><h3>Domain protection</h3>{message?<p role="status">{message}</p>:status&&<><p>{status.domain??"Awaiting domain configuration"} · {labels[status.state]??"Unavailable"}</p>{status.expires_at&&<p>Registration expiry: {new Date(status.expires_at).toLocaleDateString()}</p>}{status.checked_at&&<small>Last checked: {new Date(status.checked_at).toLocaleString()}</small>}</>}</section>;
+}
 export default function Customer(){
  const [mode,setMode]=useState("login");
  const [email,setEmail]=useState("");
@@ -80,6 +105,7 @@ export default function Customer(){
  return <li key={site.id} style={{overflowWrap:"anywhere",margin:"16px 0"}}>
  <strong>{site.url}</strong><p>{!latest?"Pending first check":latest.healthy?"Healthy at last check":"Unhealthy at last check"}</p>
  {latest&&<><p>HTTP status: {latest.status??"Unavailable"} · Response: {latest.response_ms??"—"} {latest.response_ms!==null?"ms":""}</p><p>Last check: {new Date(latest.at).toLocaleString()}</p><p>Observed availability: {available?.toFixed(1)}% ({checks.length} recent checks; not time-based uptime)</p><div role="img" aria-label="Recent response times, oldest to newest" style={{display:"flex",alignItems:"end",gap:3,height:48}}>{timings.map((c,i)=><span key={i} title={c.response_ms===null?"No response":c.response_ms+" ms"} style={{flex:1,height:c.response_ms===null?2:Math.max(3,48*c.response_ms/scale),background:c.healthy?"#22c55e":"#ef4444"}}/>)}</div><small>Recent response times · oldest to newest</small></>}
+ <DomainProtection siteId={site.id}/>
  <p><button className="refresh" disabled={busy} onClick={()=>void changeSite(site.id)}>Remove</button></p></li>;
  })}</ul><button className="refresh" disabled={busy} onClick={()=>void logout()}>Sign out</button></>:<form onSubmit={submit} style={{display:"grid",gap:12}}><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type={show?"text":"password"} autoComplete={mode==="login"?"current-password":"new-password"} minLength={12} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)}/><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show password</label><button className="refresh" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Register"}</button><button type="button" className="refresh" onClick={()=>{setMode(mode==="login"?"register":"login");setPassword("");setMessage("");}}>{mode==="login"?"Create an account":"Back to sign in"}</button></form>}{message&&<p role="status">{message}</p>}</section><footer>Experimental customer access · HTTPS required</footer></main>;
 }
