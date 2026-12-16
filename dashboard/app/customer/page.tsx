@@ -3,7 +3,7 @@ import {useState, useEffect, type FormEvent} from "react";
 
 type Check={site_id:string;healthy:boolean;status:number|null;response_ms:number|null};
 type Snapshot={checked_at:string;results:Check[]};
-type DomainStatus={domain:string|null;state:string;expires_at:string|null;checked_at:string|null};
+type DomainStatus={domain:string|null;state:string;expires_at:string|null;checked_at:string|null;manual_renewal_date?:string|null};
 function DomainProtection({siteId}:{siteId:string}){
  const [status,setStatus]=useState<DomainStatus|null>(null);
  const [message,setMessage]=useState("Checking domain protection…");
@@ -26,7 +26,7 @@ function DomainProtection({siteId}:{siteId:string}){
   return ()=>{active=false;window.clearInterval(timer);controller?.abort();};
  },[siteId]);
  const labels:Record<string,string>={valid:"Valid at last check",warning:"Expires soon",expired:"Expiry date passed",unavailable:"Unavailable"};
- return <section aria-label="Domain protection"><h3>Domain protection</h3>{message?<p role="status">{message}</p>:status&&<><p>{status.domain??"Awaiting domain configuration"} · {labels[status.state]??"Unavailable"}</p>{status.expires_at&&<p>Registration expiry: {new Date(status.expires_at).toLocaleDateString()}</p>}{status.checked_at&&<small>Last checked: {new Date(status.checked_at).toLocaleString()}</small>}</>}</section>;
+ return <section aria-label="Domain protection"><h3>Domain protection</h3>{message?<p role="status">{message}</p>:status&&<><p>{status.domain??"Awaiting domain configuration"} · {labels[status.state]??"Unavailable"}</p>{status.expires_at&&<p>Registration expiry: {new Date(status.expires_at).toLocaleDateString()}</p>}{status.manual_renewal_date&&<p>Manually supplied renewal date (not registry verified): {status.manual_renewal_date}</p>}{status.checked_at&&<small>Last checked: {new Date(status.checked_at).toLocaleString()}</small>}</>}</section>;
 }
 export default function Customer(){
  const [mode,setMode]=useState("login");
