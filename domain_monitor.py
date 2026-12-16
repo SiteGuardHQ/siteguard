@@ -46,8 +46,10 @@ def save_observation(path, account, site, domain, record, now=None):
             warned_expiry=CASE WHEN ? THEN ? ELSE warned_expiry END WHERE site_id=?""",
             (result["state"],expiry,now.isoformat(),int(warn),expiry,site))
         if warn:
+            from customer_email import enqueue_alert
             from customer_alerts import ensure_alert_tables
             ensure_alert_tables(db)
             db.execute("INSERT INTO customer_alerts(site_id,kind,created_at) VALUES (?,?,?)",
                        (site,"domain_expiring",now.isoformat()))
+            enqueue_alert(db,site,account,"domain_expiring")
         return result
