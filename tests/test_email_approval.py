@@ -31,3 +31,11 @@ class EmailApprovalTests(unittest.TestCase):
             db.close()
             revoke_target(path,"a",url)
             self.assertIsNone(claim_one(path))
+            approve_target(path,"a",url)
+            self.assertIsNone(claim_one(path))
+            db = connect_sites(path)
+            with db:
+                enqueue_alert(db,"s","a","website_incident")
+            db.close()
+            self.assertIsNotNone(claim_one(path))
+            self.assertIsNone(claim_one(path))
