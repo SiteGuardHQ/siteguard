@@ -4,6 +4,7 @@ import re
 import ssl
 import time
 import smtplib
+from pathlib import Path
 from contextlib import closing
 from email.message import EmailMessage
 from urllib.parse import urlsplit
@@ -122,7 +123,9 @@ def deliver_batch(path, send=None):
     if send is None:
         host = os.environ["SITEGUARD_SMTP_HOST"]
         username = os.environ["SITEGUARD_SMTP_USERNAME"]
-        password = os.environ["SITEGUARD_SMTP_PASSWORD"]
+        credential_dir = os.getenv("CREDENTIALS_DIRECTORY")
+        password = (Path(credential_dir, "smtp-password").read_text().strip()
+                    if credential_dir else os.environ["SITEGUARD_SMTP_PASSWORD"])
         if not host or not username or not password:
             raise ValueError("SMTP configuration incomplete")
         def send(message):
