@@ -101,6 +101,7 @@ function render(sites, history, domains) {
         if (!domain) card.append(node('p','Domain protection not enabled or unavailable.'));
         else {
             card.append(node('p',(domain.domain || 'Awaiting domain configuration')+' · '+(Object.hasOwn(domainLabels,domain.state)?domainLabels[domain.state]:'Unavailable')));
+            if (domain.manual_renewal_date) card.append(node('p','Manually supplied renewal date (not registry verified): '+domain.manual_renewal_date));
             const expiry = Date.parse(domain.expires_at);
             if (Number.isFinite(expiry)) card.append(node('p','Registration expiry: '+new Date(expiry).toLocaleString()));
             const checked = Date.parse(domain.checked_at);
@@ -161,7 +162,7 @@ function setBusy(value) {
 }
 function renderAlerts(alerts) {
     const list = $('alerts'); list.replaceChildren();
-    const labels = {domain_expiring:'Domain registration expiry warning',website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
+    const labels = {domain_manual_renewal:'Manually supplied domain renewal reminder',domain_expiring:'Domain registration expiry warning',website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
     if (!alerts.length) list.append(node('p','No recent alerts.'));
     for (const alert of alerts) {
         const card = node('article','');
