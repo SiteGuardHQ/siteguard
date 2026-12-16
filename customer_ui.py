@@ -62,7 +62,7 @@ function node(tag, text, className) {
     if (className) el.className = className;
     return el;
 }
-function render(sites, history) {
+function render(sites, history, domains) {
     siteCount = sites.length;
     $('count').textContent = siteCount + ' / 5';
     const list = $('sites'); list.replaceChildren();
@@ -95,6 +95,20 @@ function render(sites, history) {
             const available = 100*checks.filter(c => c.healthy === true).length/checks.length;
             card.append(node('p','Observed availability: '+available.toFixed(1)+'% ('+checks.length+' recent checks; not time-based uptime).'));
         } else card.append(node('p','Pending first check.'));
+        const domain = domains.get(site.id);
+        card.append(node('h3','Domain protection'));
+        const domainLabels = {valid:'Valid at last check',warning:'Expires soon',expired:'Expiry date passed',unavailable:'Unavailable'};
+        if (!domain) card.append(node('p','Domain protection not enabled or unavailable.'));
+        else {
+            card.append(node('p',(domain.domain || 'Awaiting domain configuration')+' · '+(Object.hasOwn(domainLabels,domain.state)?domainLabels[domain.state]:'Unavailable')));
+            const expiry = Date.parse(domain.expires_at);
+            if (Number.isFinite(expiry)) card.append(node('p','Registration expiry: '+new Date(expiry).toLocaleString()));
+            const checked = Date.parse(domain.checked_at);
+            if (Number.isFinite(checked)) {
+                card.append(node('small','Domain last checked: '+new Date(checked).toLocaleString()));
+                if (Date.now()-checked>48*3600000) card.append(node('p','Domain result may be stale.','bad'));
+            }
+        }
         const remove = node('button','Remove website','secondary');
         remove.type = 'button';
         remove.addEventListener('click',() => {
@@ -147,7 +161,7 @@ function setBusy(value) {
 }
 function renderAlerts(alerts) {
     const list = $('alerts'); list.replaceChildren();
-    const labels = {website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
+    const labels = {domain_expiring:'Domain registration expiry warning',website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
     if (!alerts.length) list.append(node('p','No recent alerts.'));
     for (const alert of alerts) {
         const card = node('article','');
@@ -162,7 +176,11 @@ function renderAlerts(alerts) {
 async function refresh() {
     auditOpen = false;
     const [sites, history, alerts] = await Promise.all([request('sites'),request('history'),request('alerts')]);
-    render(sites.sites,history.snapshots);
+    const domains = new Map(await Promise.all(sites.sites.map(async site => {
+        try { return [site.id,await request('sites/'+encodeURIComponent(site.id)+'/domain')]; }
+        catch (error) { if (error.status===401) throw error; return [site.id,null]; }
+    })));
+    render(sites.sites,history.snapshots,domains);
     renderAlerts(alerts.alerts);
     signedIn = true; $('login').hidden = true; $('workspace').hidden = false;
     message('');
