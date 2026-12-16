@@ -25,7 +25,7 @@ def lookup(domain):
     try:
         addresses = socket.getaddrinfo(host,443,socket.AF_INET,socket.SOCK_STREAM)
         ips = {row[4][0] for row in addresses}
-        if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):
+        if not ips or any((not ipaddress.ip_address(ip).is_global or ipaddress.ip_address(ip).is_multicast) for ip in ips):
             return None
         def remaining():
             value = deadline-time.monotonic()
@@ -37,6 +37,7 @@ def lookup(domain):
         conn._create_connection = lambda address, timeout=None, source_address=None: socket.create_connection((sorted(ips)[0],443),remaining())
         conn.request("GET",prefix+domain,headers={"Accept":"application/rdap+json","Accept-Encoding":"identity","Connection":"close"})
         conn.sock.settimeout(remaining())
+        transport = conn.sock
         response = conn.getresponse()
         if response.status != 200 or response.getheader("Content-Encoding","identity").lower() != "identity":
             return None
@@ -45,8 +46,8 @@ def lookup(domain):
         data = bytearray()
         while True:
             remaining()
-            if conn.sock:
-                conn.sock.settimeout(remaining())
+            if transport:
+                transport.settimeout(remaining())
             chunk = response.read1(min(8192,MAX_BYTES+1-len(data)))
             if not chunk:
                 break
