@@ -9,7 +9,8 @@ import time
 
 # Deliberately limited initial coverage. No redirects or customer endpoints.
 REGISTRIES = {"com": ("rdap.verisign.com", "/com/v1/domain/"),
-              "net": ("rdap.verisign.com", "/net/v1/domain/")}
+              "net": ("rdap.verisign.com", "/net/v1/domain/"),
+              "uk": ("rdap.nominet.uk", "/uk/domain/")}
 MAX_BYTES = 131072
 
 def lookup(domain):
