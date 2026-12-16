@@ -1,0 +1,25 @@
+[Unit]
+Description=SiteGuard isolated domain collector candidate
+BindsTo=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+After=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+
+[Service]
+User=995
+Group=988
+ExecStart=/usr/bin/python3 -I -B /opt/siteguard-domain/entry.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+InaccessiblePaths=/var /home /root /tmp
+RestrictAddressFamilies=AF_INET
+CapabilityBoundingSet=
+MemoryMax=96M
+CPUQuota=50%
+TasksMax=8
+RuntimeMaxSec=12
+BindReadOnlyPaths=/etc/siteguard-audit/resolv.conf:/run/systemd/resolve/stub-resolv.conf:rbind
+BindReadOnlyPaths=/etc/siteguard-audit/nsswitch.conf:/etc/nsswitch.conf:rbind
