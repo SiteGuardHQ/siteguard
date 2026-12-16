@@ -12,6 +12,7 @@ from customer_sites import connect_sites
 from pilot_policy import ensure_approvals
 
 LABELS = {
+    "domain_manual_renewal": "Manually supplied domain renewal date reminder",
     "domain_expiring": "Domain registration expiry warning",
     "website_incident": "Repeated unsuccessful website checks",
     "website_recovered": "Website check recovered",
