@@ -1,0 +1,11 @@
+[Unit]
+Description=SiteGuard domain monitoring timer (review before activation)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=120
+Persistent=true
+Unit=siteguard-domain-worker.service
+
+[Install]
+WantedBy=timers.target
