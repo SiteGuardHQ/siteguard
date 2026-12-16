@@ -5,7 +5,7 @@ Fork the repository, create a branch and submit a focused pull request describin
 Use Python 3.12 and Node.js 22 for consistency with container builds.
 
 ```sh
-python -m pip install -r requirements.txt httpx
+python -m pip install -r requirements.txt httpx httpx2
 python -m unittest discover -s tests
 cd dashboard
 npm ci

@@ -25,17 +25,17 @@ The browser demo uses simulated data; real monitoring is available through the s
 
 ## Quick start
 
-Requires Python 3.10 or newer. No third-party dependencies.
+The command-line monitor requires Python 3.10 or newer and no third-party packages.
 
 ```sh
 git clone https://github.com/SiteGuardHQ/siteguard.git
 cd siteguard
 python siteguard.py
-python -m pip install -r requirements.txt httpx
-python -m unittest discover -s tests
 ```
 
 Edit `sites.json` to list HTTP(S) URLs you are authorized to monitor. Results are written to `report.json`. An unhealthy result produces exit code 1.
+
+For development setup and tests, see [Contributing](CONTRIBUTING.md).
 
 ## GitHub Actions
 
