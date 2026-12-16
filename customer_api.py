@@ -138,6 +138,7 @@ def website_domain(site_id: str, request: Request, response: Response):
     from contextlib import closing
     from customer_sites import owner, connect_sites
     from domain_monitor import ensure_tables
+    from domain_manual import ensure_manual_tables
     from pilot_policy import approved
     try:
         account = owner(path(), request.cookies.get(COOKIE))
@@ -145,10 +146,12 @@ def website_domain(site_id: str, request: Request, response: Response):
         raise HTTPException(401, "Unauthorized", headers={"Cache-Control": "no-store"})
     with closing(connect_sites(path())) as db, db:
         ensure_tables(db)
-        row = db.execute("""SELECT s.url,d.domain,d.state,d.expires_at,d.checked_at
+        ensure_manual_tables(db)
+        row = db.execute("""SELECT s.url,d.domain,d.state,d.expires_at,d.checked_at,m.renewal_date
             FROM customer_sites s LEFT JOIN customer_domains d ON d.site_id=s.id
+            LEFT JOIN customer_domain_manual m ON m.site_id=d.site_id AND m.domain=d.domain
             WHERE s.id=? AND s.account_id=?""",(site_id,account)).fetchone()
         if not row or not approved(db,account,row[0]):
             raise HTTPException(404, headers={"Cache-Control": "no-store"})
     response.headers["Cache-Control"] = "no-store"
-    return {"domain":row[1],"state":row[2] or "unavailable","expires_at":row[3],"checked_at":row[4]}
+    return {"domain":row[1],"state":row[2] or "unavailable","expires_at":row[3],"checked_at":row[4],"manual_renewal_date":row[5],"date_source":"registry" if row[3] else "manual" if row[5] else None}
