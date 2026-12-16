@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from customer_sites import connect_sites
 
 LABELS = {
+    "domain_expiring": "Domain registration expiry warning",
     "website_incident": "Repeated unsuccessful website checks",
     "website_recovered": "Website check recovered",
     "ssl_expiring": "SSL certificate expires soon",
