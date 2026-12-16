@@ -42,6 +42,8 @@ def run_batch(path, collector, now=None):
         except Exception:
             record = None
         save_observation(path,account,site,domain,record,now)
+        from domain_manual import process_reminder
+        process_reminder(path,account,site,now)
         return 1
     finally:
         os.close(fd)
