@@ -9,6 +9,7 @@ from email.message import EmailMessage
 from urllib.parse import urlsplit
 
 from customer_sites import connect_sites
+from pilot_policy import ensure_approvals
 
 LABELS = {
     "domain_expiring": "Domain registration expiry warning",
@@ -31,6 +32,7 @@ def mailbox(value):
     return value
 
 def ensure_email_tables(db):
+    ensure_approvals(db)
     db.execute("""CREATE TABLE IF NOT EXISTS customer_email_preferences (
         account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         verified_email TEXT NOT NULL
@@ -74,6 +76,7 @@ def enqueue_alert(db, site_id, account_id, kind, now=None):
     db.execute("DELETE FROM customer_email_outbox WHERE created <= ?", (now-MAX_AGE,))
     if not db.execute("""SELECT 1 FROM customer_email_preferences p
         JOIN accounts a ON a.id=p.account_id JOIN customer_sites s ON s.account_id=a.id
+        JOIN pilot_approvals v ON v.account_id=a.id AND v.url=s.url
         WHERE a.id=? AND s.id=? AND p.verified_email=a.email""", (account_id,site_id)).fetchone():
         return
     if db.execute("SELECT COUNT(*) FROM customer_email_outbox WHERE account_id=?", (account_id,)).fetchone()[0] >= DAILY_LIMIT:
@@ -104,6 +107,7 @@ def claim_one(path):
             JOIN customer_sites s ON s.id=q.site_id AND s.account_id=q.account_id
             JOIN accounts a ON a.id=q.account_id
             JOIN customer_email_preferences p ON p.account_id=a.id AND p.verified_email=a.email
+            JOIN pilot_approvals v ON v.account_id=a.id AND v.url=s.url
             WHERE q.state='pending' ORDER BY q.id LIMIT 1""").fetchone()
         if row:
             db.execute("UPDATE customer_email_outbox SET state='attempted' WHERE id=?", (row[0],))
