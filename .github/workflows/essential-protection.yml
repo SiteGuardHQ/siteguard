@@ -1,0 +1,39 @@
+name: Essential Protection verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate timer without installing services
+        run: |
+          systemd-analyze calendar hourly
+          systemd-analyze verify deploy/domain-candidate/siteguard-domain-worker.timer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build dashboard
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+      - name: Dashboard HTTP smoke test
+        working-directory: dashboard
+        run: |
+          npm run start -- --port 3100 > /tmp/siteguard-dashboard.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3100/customer -o /tmp/customer.html; then
+              test -s /tmp/customer.html
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/siteguard-dashboard.log
+          exit 1

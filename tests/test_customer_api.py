@@ -99,3 +99,37 @@ class CustomerAPITests(unittest.TestCase):
                     self.assertEqual(response.headers["cache-control"], "no-store")
                     with patch.dict(os.environ, {"SITEGUARD_PRIVATE_PILOT": "0"}):
                         self.assertEqual(client.get(endpoint).status_code, 404)
+
+    def test_domain_isolation(self):
+        from contextlib import closing
+        from customer_sites import connect_sites
+        from sessions import create_session
+        from pilot_policy import approve_target, revoke_target
+        from domain_monitor import configure_domain
+        from domain_manual import set_renewal_date
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder)/"accounts.db")
+            with patch.dict(os.environ, {"SITEGUARD_CUSTOMER_API":"1","SITEGUARD_PRIVATE_PILOT":"1","SITEGUARD_CUSTOMER_DOMAINS":"1","SITEGUARD_ACCOUNTS_DB":path}):
+                with closing(connect_sites(path)) as db, db:
+                    db.execute("INSERT INTO accounts VALUES ('a','a@example.com','disabled')")
+                    db.execute("INSERT INTO accounts VALUES ('b','b@example.com','disabled')")
+                    db.execute("INSERT INTO customer_sites VALUES ('s','a','https://example.com/')")
+                approve_target(path,"a","https://example.com/")
+                configure_domain(path,"a","s","example.com")
+                set_renewal_date(path,"a","s","2027-01-31")
+                endpoint="/api/customer/sites/s/domain"
+                with TestClient(app,base_url="https://siteguard.test") as client:
+                    self.assertEqual(client.get(endpoint).status_code,401)
+                    client.cookies.set("__Host-siteguard",create_session(path,"b"))
+                    self.assertEqual(client.get(endpoint).status_code,404)
+                    client.cookies.set("__Host-siteguard",create_session(path,"a"))
+                    response=client.get(endpoint)
+                    self.assertEqual(response.status_code,200)
+                    self.assertEqual(response.headers["cache-control"],"no-store")
+                    self.assertEqual(response.json()["manual_renewal_date"],"2027-01-31")
+                    self.assertEqual(response.json()["date_source"],"manual")
+                    self.assertIsNone(response.json()["expires_at"])
+                    with patch.dict(os.environ,{"SITEGUARD_CUSTOMER_DOMAINS":"0"}):
+                        self.assertEqual(client.get(endpoint).status_code,404)
+                    revoke_target(path,"a","https://example.com/")
+                    self.assertEqual(client.get(endpoint).status_code,404)

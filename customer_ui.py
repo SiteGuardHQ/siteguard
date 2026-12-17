@@ -25,7 +25,7 @@ HTML = """<!doctype html>
 <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"><button>Sign in</button></form></section>
 <section id="workspace" hidden><div class="grid"><div class="metric">Saved websites<strong id="count">0 / 5</strong></div><div class="metric">Target interval<strong>15 min</strong></div></div>
 <div class="panel"><h2>Add a website</h2><p>Private pilot: ask the operator to approve each exact website URL for your account before adding it. Only submit websites you own or are authorised to monitor. Do not include query strings or secrets in URLs. Results appear only when the monitoring worker is enabled.</p><form id="site-form"><label for="url">Website URL</label><input id="url" type="url" maxlength="2048" placeholder="https://yourwebsite.com" required><button id="add">Add website</button></form></div>
-<div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div><h2>Recent alerts</h2><p>In-dashboard notifications only. Email delivery is not enabled.</p><div id="alerts"></div></section>
+<div class="toolbar"><button id="refresh" class="secondary">Refresh results</button><button id="logout" class="secondary">Sign out</button></div><h2>Your websites</h2><p>Results refresh every 30 seconds while this page is visible.</p><div id="sites"></div><h2>Recent alerts</h2><p>Check this dashboard for alerts. Email notifications are available only when enabled by the operator for a verified recipient; delivery is not guaranteed.</p><div id="alerts"></div></section>
 <noscript><p>JavaScript is required to use this workspace.</p></noscript></main></body></html>"""
 
 JS = """'use strict';
@@ -62,7 +62,7 @@ function node(tag, text, className) {
     if (className) el.className = className;
     return el;
 }
-function render(sites, history) {
+function render(sites, history, domains) {
     siteCount = sites.length;
     $('count').textContent = siteCount + ' / 5';
     const list = $('sites'); list.replaceChildren();
@@ -95,6 +95,21 @@ function render(sites, history) {
             const available = 100*checks.filter(c => c.healthy === true).length/checks.length;
             card.append(node('p','Observed availability: '+available.toFixed(1)+'% ('+checks.length+' recent checks; not time-based uptime).'));
         } else card.append(node('p','Pending first check.'));
+        const domain = domains.get(site.id);
+        card.append(node('h3','Domain protection'));
+        const domainLabels = {valid:'Valid at last check',warning:'Expires soon',expired:'Expiry date passed',unavailable:'Unavailable'};
+        if (!domain) card.append(node('p','Domain protection not enabled or unavailable.'));
+        else {
+            card.append(node('p',(domain.domain || 'Awaiting domain configuration')+' · '+(Object.hasOwn(domainLabels,domain.state)?domainLabels[domain.state]:'Unavailable')));
+            if (domain.manual_renewal_date) card.append(node('p','Manually supplied renewal date (not registry verified): '+domain.manual_renewal_date));
+            const expiry = Date.parse(domain.expires_at);
+            if (Number.isFinite(expiry)) card.append(node('p','Registration expiry: '+new Date(expiry).toLocaleString()));
+            const checked = Date.parse(domain.checked_at);
+            if (Number.isFinite(checked)) {
+                card.append(node('small','Domain last checked: '+new Date(checked).toLocaleString()));
+                if (Date.now()-checked>48*3600000) card.append(node('p','Domain result may be stale.','bad'));
+            }
+        }
         const remove = node('button','Remove website','secondary');
         remove.type = 'button';
         remove.addEventListener('click',() => {
@@ -147,7 +162,7 @@ function setBusy(value) {
 }
 function renderAlerts(alerts) {
     const list = $('alerts'); list.replaceChildren();
-    const labels = {website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
+    const labels = {domain_manual_renewal:'Manually supplied domain renewal reminder',domain_expiring:'Domain registration expiry warning',website_incident:'Repeated unsuccessful checks',website_recovered:'Website check recovered',ssl_expiring:'SSL certificate expires soon',tls_failure:'TLS verification failed',tls_restored:'TLS verification restored'};
     if (!alerts.length) list.append(node('p','No recent alerts.'));
     for (const alert of alerts) {
         const card = node('article','');
@@ -162,7 +177,11 @@ function renderAlerts(alerts) {
 async function refresh() {
     auditOpen = false;
     const [sites, history, alerts] = await Promise.all([request('sites'),request('history'),request('alerts')]);
-    render(sites.sites,history.snapshots);
+    const domains = new Map(await Promise.all(sites.sites.map(async site => {
+        try { return [site.id,await request('sites/'+encodeURIComponent(site.id)+'/domain')]; }
+        catch (error) { if (error.status===401) throw error; return [site.id,null]; }
+    })));
+    render(sites.sites,history.snapshots,domains);
     renderAlerts(alerts.alerts);
     signedIn = true; $('login').hidden = true; $('workspace').hidden = false;
     message('');

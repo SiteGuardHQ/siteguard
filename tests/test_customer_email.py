@@ -8,6 +8,7 @@ from accounts import create_account
 from sessions import create_session
 from customer_sites import add_site, connect_sites, remove_site
 from customer_alerts import record_alerts
+from pilot_policy import approve_target
 from customer_email import set_verified_recipient, enqueue_alert, deliver_batch, build_message, DAILY_LIMIT
 
 class CustomerEmailTests(unittest.TestCase):
@@ -17,7 +18,8 @@ class CustomerEmailTests(unittest.TestCase):
         self.path = Path(self.folder.name)/"accounts.db"
         self.account = create_account(self.path,"pilot@example.com","long test password")
         self.token = create_session(self.path,self.account)
-        self.site = add_site(self.path,self.token,"https://example.com/private?key=secret")
+        approve_target(self.path,self.account,"https://example.com/private")
+        self.site = add_site(self.path,self.token,"https://example.com/private",require_approval=True)
 
     def enqueue(self, kind="website_incident"):
         with closing(connect_sites(self.path)) as db, db:
@@ -83,6 +85,11 @@ class CustomerEmailTests(unittest.TestCase):
                 deliver_batch(self.path,send)
             self.assertEqual(deliver_batch(self.path,send),0)
             self.assertEqual(send.call_count,DAILY_LIMIT)
+
+    def test_query_redaction(self):
+        msg = build_message("alerts@example.org","pilot@example.com","https://example.com/private?key=secret","website_incident")
+        self.assertNotIn("secret",msg.get_content())
+        self.assertNotIn("private",msg.get_content())
 
     def test_header_injection(self):
         with self.assertRaises(ValueError):

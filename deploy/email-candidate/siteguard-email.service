@@ -1,0 +1,20 @@
+[Unit]
+Description=SiteGuard private pilot email delivery
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/siteguard
+Environment=SITEGUARD_EMAIL_ENABLED=0
+Environment=SITEGUARD_ACCOUNTS_DB=/home/ubuntu/siteguard-private/accounts.db
+Environment=SITEGUARD_SMTP_HOST=smtp.gmail.com
+Environment=SITEGUARD_SMTP_FROM=siteguardhq.alerts@gmail.com
+Environment=SITEGUARD_SMTP_USERNAME=siteguardhq.alerts@gmail.com
+LoadCredential=smtp-password:/etc/siteguard-email/smtp-password
+ExecStart=/home/ubuntu/siteguard/.venv/bin/python -E -s -B customer_email.py
+NoNewPrivileges=yes
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=full
+TimeoutStartSec=90

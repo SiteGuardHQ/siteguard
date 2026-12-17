@@ -1,0 +1,14 @@
+[Unit]
+Description=SiteGuard domain collector candidate
+BindsTo=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+After=siteguard-audit-firewall.service siteguard-audit-watchdog.service
+
+[Socket]
+ListenStream=/run/siteguard-domain.sock
+SocketUser=ubuntu
+SocketGroup=ubuntu
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+Backlog=1
+RemoveOnStop=yes

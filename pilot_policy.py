@@ -44,4 +44,10 @@ def revoke_target(path, account_id, url):
     with closing(connect_sites(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         ensure_approvals(db)
-        return db.execute("DELETE FROM pilot_approvals WHERE account_id=? AND url=?", (account_id,url)).rowcount == 1
+        removed = db.execute("DELETE FROM pilot_approvals WHERE account_id=? AND url=?", (account_id,url)).rowcount == 1
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_email_outbox'").fetchone():
+            db.execute("""UPDATE customer_email_outbox SET state='cancelled'
+                WHERE account_id=? AND state='pending' AND site_id IN
+                (SELECT id FROM customer_sites WHERE account_id=? AND url=?)""",
+                (account_id,account_id,url))
+        return removed
