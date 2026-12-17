@@ -54,3 +54,12 @@ class ManualDomainTests(unittest.TestCase):
         set_renewal_date(self.path,"a","s",None)
         save_observation(self.path,"a","s","example.com",None,self.expiry)
         self.assertFalse(process_reminder(self.path,"a","s",self.expiry))
+
+    def test_changed_date_cancels_pending_reminder(self):
+        set_verified_recipient(self.path,"a","a@example.com")
+        with patch.dict("os.environ",{"SITEGUARD_EMAIL_ENABLED":"1"}):
+            self.assertTrue(process_reminder(self.path,"a","s",self.expiry))
+            set_renewal_date(self.path,"a","s","2028-01-31")
+            with closing(connect_sites(self.path)) as db:
+                self.assertEqual(db.execute("SELECT state FROM customer_email_outbox").fetchall(),[("cancelled",)])
+            self.assertFalse(process_reminder(self.path,"a","s",self.expiry))
