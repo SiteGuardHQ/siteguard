@@ -63,3 +63,26 @@ class ManualDomainTests(unittest.TestCase):
             with closing(connect_sites(self.path)) as db:
                 self.assertEqual(db.execute("SELECT state FROM customer_email_outbox").fetchall(),[("cancelled",)])
             self.assertFalse(process_reminder(self.path,"a","s",self.expiry))
+
+    def test_registry_recovery_cancels_manual_email(self):
+        set_verified_recipient(self.path,"a","a@example.com")
+        with patch.dict("os.environ",{"SITEGUARD_EMAIL_ENABLED":"1"}):
+            self.assertTrue(process_reminder(self.path,"a","s",self.expiry))
+            record = {"objectClassName":"domain","ldhName":"example.com","events":[{"eventAction":"expiration","eventDate":"2028-01-31T00:00:00Z"}]}
+            save_observation(self.path,"a","s","example.com",record,self.expiry)
+            with closing(connect_sites(self.path)) as db:
+                self.assertEqual(db.execute("SELECT state FROM customer_email_outbox").fetchall(),[("cancelled",)])
+
+    def test_mapping_change_discards_manual_date(self):
+        with closing(connect_sites(self.path)) as db, db:
+            db.execute("UPDATE customer_sites SET url='https://www.example.com/' WHERE id='s'")
+        approve_target(self.path,"a","https://www.example.com/")
+        set_verified_recipient(self.path,"a","a@example.com")
+        with patch.dict("os.environ",{"SITEGUARD_EMAIL_ENABLED":"1"}):
+            self.assertTrue(process_reminder(self.path,"a","s",self.expiry))
+            configure_domain(self.path,"a","s","www.example.com")
+            configure_domain(self.path,"a","s","example.com")
+            self.assertFalse(process_reminder(self.path,"a","s",self.expiry))
+            with closing(connect_sites(self.path)) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM customer_domain_manual").fetchone()[0],0)
+                self.assertEqual(db.execute("SELECT state FROM customer_email_outbox").fetchall(),[("cancelled",)])
