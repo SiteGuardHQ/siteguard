@@ -24,6 +24,11 @@ def set_renewal_date(path, account, site, renewal_date):
             WHERE s.id=? AND s.account_id=?""",(site,account)).fetchone()
         if not row or not approved(db,account,row[0]):
             raise PermissionError("Unapproved site")
+        previous = db.execute("SELECT domain,renewal_date FROM customer_domain_manual WHERE site_id=?", (site,)).fetchone()
+        if previous and previous != (row[1], renewal_date):
+            from customer_email import ensure_email_tables
+            ensure_email_tables(db)
+            db.execute("UPDATE customer_email_outbox SET state='cancelled' WHERE site_id=? AND account_id=? AND kind='domain_manual_renewal' AND state='pending'", (site,account))
         if renewal_date is None:
             db.execute("DELETE FROM customer_domain_manual WHERE site_id=?",(site,))
         else:
