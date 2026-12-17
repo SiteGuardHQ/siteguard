@@ -24,6 +24,14 @@ def configure_domain(path, account, site, domain):
         host = domain_candidate(row[0])
         if host != domain and not host.endswith("." + domain):
             raise ValueError("Domain does not match website")
+        previous = db.execute("SELECT domain FROM customer_domains WHERE site_id=?", (site,)).fetchone()
+        if previous and previous[0] != domain:
+            from domain_manual import ensure_manual_tables
+            from customer_email import ensure_email_tables
+            ensure_manual_tables(db)
+            ensure_email_tables(db)
+            db.execute("DELETE FROM customer_domain_manual WHERE site_id=?", (site,))
+            db.execute("UPDATE customer_email_outbox SET state='cancelled' WHERE site_id=? AND account_id=? AND kind IN ('domain_manual_renewal','domain_expiring') AND state='pending'", (site,account))
         db.execute("""INSERT INTO customer_domains(site_id,domain) VALUES (?,?)
             ON CONFLICT(site_id) DO UPDATE SET domain=excluded.domain,state='unavailable',
             expires_at=NULL,warned_expiry=NULL,checked_at=NULL WHERE domain<>excluded.domain""",(site,domain))
@@ -41,6 +49,10 @@ def save_observation(path, account, site, domain, record, now=None):
         if not row or not approved(db,account,row[0]):
             return None
         expiry = result.get("expires_at")
+        if expiry:
+            from customer_email import ensure_email_tables
+            ensure_email_tables(db)
+            db.execute("UPDATE customer_email_outbox SET state='cancelled' WHERE site_id=? AND account_id=? AND kind='domain_manual_renewal' AND state='pending'", (site,account))
         warn = result["state"] in ("warning","expired") and expiry != row[1]
         db.execute("""UPDATE customer_domains SET state=?,expires_at=?,checked_at=?,
             warned_expiry=CASE WHEN ? THEN ? ELSE warned_expiry END WHERE site_id=?""",
