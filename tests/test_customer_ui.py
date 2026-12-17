@@ -30,6 +30,8 @@ class CustomerUITests(unittest.TestCase):
                     self.assertIn("frame-ancestors 'none'",response.headers["content-security-policy"])
                     self.assertIn("connect-src 'self'",response.headers["content-security-policy"])
                 self.assertIn('src="/customer.js"',page.text)
+                self.assertIn("delivery is not guaranteed",page.text)
+                self.assertIn("verified recipient",page.text)
                 self.assertIn('Public registration is not available',page.text)
                 self.assertIn("credentials:'same-origin'",script.text)
                 self.assertNotIn("innerHTML",script.text)
