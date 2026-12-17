@@ -8,6 +8,8 @@ Type=oneshot
 User=ubuntu
 WorkingDirectory=/home/ubuntu/siteguard
 Environment=SITEGUARD_PRIVATE_PILOT=1
+Environment=SITEGUARD_DOMAIN_WORKER=0
+Environment=SITEGUARD_EMAIL_ENABLED=0
 Environment=SITEGUARD_ACCOUNTS_DB=/home/ubuntu/siteguard-private/accounts.db
 # Operator must explicitly enable SITEGUARD_DOMAIN_WORKER in reviewed drop-in.
 ExecStart=/home/ubuntu/siteguard/.venv/bin/python -E -s -B domain_worker.py
