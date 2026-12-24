@@ -12,7 +12,7 @@ from pathlib import Path
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from accounts import create_account
-from pilot_policy import approve_target
+from pilot_policy import approve_target, revoke_target
 from entitlements import set_tier
 from customer_sites import connect_sites
 from customer_audits import save_audit
@@ -112,6 +112,16 @@ def main():
                 first = new_context()
                 page = sign_in(first,"browser-a@example.com")
                 expect(page.locator("#count")).to_have_text("0 / 1")
+                # An unapproved URL must fail while there is still available capacity.
+                page.locator("#url").fill("https://example.com/not-approved")
+                with page.expect_response(lambda response: response.url == origin+"/api/customer/sites" and response.request.method == "POST") as denied:
+                    page.get_by_role("button",name="Add website",exact=True).click()
+                assert denied.value.status == 400
+                assert denied.value.headers["cache-control"] == "no-store"
+                expect(page.locator("#message")).to_have_text("Unable to add website. Check operator approval, the URL and your website allowance.")
+                expect(page.locator("#count")).to_have_text("0 / 1")
+                expect(page.locator("#sites article")).to_have_count(0)
+                assert page.evaluate("fetch('/api/customer/sites').then(r => r.json())") == {"sites":[]}
                 page.locator("#url").fill(target)
                 page.get_by_role("button",name="Add website",exact=True).click()
                 expect(page.locator("#sites article")).to_have_count(1)
@@ -119,6 +129,16 @@ def main():
                 with closing(connect_sites(db)) as conn:
                     site_id, url = conn.execute("SELECT id,url FROM customer_sites WHERE account_id=?", (a,)).fetchone()
                 assert url == target
+                # Approve another distinct fixture so the limit test cannot fail merely for missing approval.
+                second_target = approve_target(db,a,"https://example.com/second-approved")
+                expect(page.get_by_role("button",name="Add website",exact=True)).to_be_disabled()
+                result = page.evaluate("""async (url) => {
+                    const r = await fetch('/api/customer/sites', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
+                    return {status:r.status, cache:r.headers.get('cache-control')};
+                }""",second_target)
+                assert result == {"status":400,"cache":"no-store"}
+                assert page.evaluate("fetch('/api/customer/sites').then(r => r.json())") == {"sites":[{"id":site_id,"url":target}]}
+                expect(page.locator("#count")).to_have_text("1 / 1")
                 configure_domain(db,a,site_id,"example.com")
                 set_renewal_date(db,a,site_id,"2027-01-31")
                 assert save_audit(db,a,site_id,url,{"state":"assessed","assessment":build_report("",{})["assessment"]})
@@ -141,6 +161,22 @@ def main():
                 report_path = "/api/customer/sites/"+site_id+"/report/download"
                 status = other.evaluate("(path) => fetch(path).then(r => r.status)",report_path)
                 assert status == 404
+                # Revocation applies even while the original account is signed in.
+                report_endpoint = report_path.removesuffix("/download")
+                assert page.evaluate("(path) => fetch(path, {cache:'no-store'}).then(r => r.status)",report_endpoint) == 200
+                assert revoke_target(db,a,target)
+                for path in (report_endpoint,report_path):
+                    result = page.evaluate("""async (path) => {
+                        const r = await fetch(path, {cache:'no-store'});
+                        return {status:r.status, cache:r.headers.get('cache-control')};
+                    }""",path)
+                    assert result == {"status":404,"cache":"no-store"}
+                page.get_by_role("button",name="Refresh results").click()
+                expect(page.get_by_role("link",name="Download latest report (.txt)")).to_have_count(0)
+                expect(page.locator("#workspace")).to_be_visible()
+                page.get_by_role("button",name="View recommendations").click()
+                expect(page.get_by_text("No website report available yet.",exact=False)).to_be_visible()
+                expect(page.get_by_role("link",name="Download latest report (.txt)")).to_have_count(0)
                 page.get_by_role("button",name="Sign out").click()
                 expect(page.locator("#login")).to_be_visible()
                 assert page.evaluate("fetch('/api/customer/sites').then(r => r.status)") == 401
@@ -149,7 +185,7 @@ def main():
                 first.close()
                 second.close()
                 browser.close()
-                print("PASS: HTTPS browser login; allowance; approved site; domain; recommendations/download; separate account; logout.", flush=True)
+                print("PASS: HTTPS browser login; unapproved add denied; approved add; second approved add denied at allowance; domain; recommendations/download; separate account; active approval revocation; logout.", flush=True)
         finally:
             server.terminate()
             try:
