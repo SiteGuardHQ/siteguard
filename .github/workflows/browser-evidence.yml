@@ -1,0 +1,41 @@
+name: Disposable pilot browser evidence
+on:
+  push:
+    branches: [maintenance/browser-evidence-20261224]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: 9423afbf557378bba5427864825e57c02ca6d927
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify revisions and browser
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = 9423afbf557378bba5427864825e57c02ca6d927
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "App SHA: $(git -C candidate rev-parse HEAD)"
+          echo "Harness SHA: $(git -C harness rev-parse HEAD)"
+          google-chrome --version
+          if ! command -v certutil >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libnss3-tools
+          fi
+      - name: Install test-only dependencies
+        run: python -m pip install -r candidate/requirements.txt playwright==1.66.1
+      - name: Test disposable HTTPS workspace with installed Chrome
+        working-directory: candidate
+        env:
+          PYTHONPATH: .
+        run: python ../harness/tests/browser_evidence_smoke.py
