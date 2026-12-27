@@ -71,7 +71,7 @@ The current version includes a self-hosted CLI, API and dashboard. Customer feat
 
 ## Support SiteGuard
 
-SiteGuard is free and open source. See our [planned sponsorship tiers](SUPPORT.md) and [contribution guidelines](CONTRIBUTING.md). GitHub Sponsors enrollment is pending.
+SiteGuard is free and open source. [Sponsor SiteGuard on GitHub](https://github.com/sponsors/SiteGuardHQ) to support its continued maintenance and development. See our [sponsorship tiers](SUPPORT.md) and [contribution guidelines](CONTRIBUTING.md). Sponsorship is voluntary and separate from any hosted monitoring service.
 
 ### Sponsor recognition
 

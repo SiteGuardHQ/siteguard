@@ -2,7 +2,7 @@
 
 SiteGuard Community is free, MIT-licensed and self-hosted. Voluntary sponsorship helps fund maintenance, testing, documentation and future infrastructure.
 
-## Planned monthly sponsorship tiers (USD)
+## Monthly sponsorship tiers (USD)
 
 | Tier | Monthly amount | Recognition |
 | --- | ---: | --- |
@@ -14,4 +14,4 @@ SiteGuard Community is free, MIT-licensed and self-hosted. Voluntary sponsorship
 
 Recognition is opt-in and subject to appropriate links and branding. Sponsorship does not purchase monitoring capacity, exclusive features, guaranteed support or an SLA.
 
-GitHub Sponsors enrollment is pending; payments are not yet enabled. Until then, star the repository, share it, report bugs or contribute improvements. A future hosted service would be separate from voluntary sponsorship.
+[GitHub Sponsors is live](https://github.com/sponsors/SiteGuardHQ). Choose a tier directly on GitHub, or support SiteGuard by starring the repository, sharing it, reporting bugs or contributing improvements. Hosted monitoring services are separate from voluntary sponsorship.
