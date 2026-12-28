@@ -2,8 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from datetime import datetime
-from customer_audits import CHECKS, DISCOVERY
+from datetime import datetime, timezone
+from customer_audits import CHECKS, DISCOVERY, connect_history
+from contextlib import closing
 from accounts import create_account
 from sessions import create_session
 from customer_sites import add_site
@@ -42,6 +43,9 @@ class AuditSchedulerTests(unittest.TestCase):
             collector = Mock(return_value={"state":"unavailable"})
             self.assertTrue(run_one(path,collector))
             stamp = int(datetime.fromisoformat(read_audits(path,token,site)[0]["checked_at"]).timestamp())
+            # SQLite rounds fractional seconds in strftime; use an exact boundary fixture.
+            with closing(connect_history(path)) as db, db:
+                db.execute("UPDATE customer_audits SET checked_at=? WHERE id=(SELECT MAX(id) FROM customer_audits WHERE site_id=?)", (datetime.fromtimestamp(stamp, timezone.utc).isoformat(), site))
             with patch("audit_scheduler.time.time", return_value=stamp+86399):
                 self.assertFalse(run_one(path,collector))
             collector.return_value = {"state":"assessed","assessment":{
@@ -50,6 +54,9 @@ class AuditSchedulerTests(unittest.TestCase):
             with patch("audit_scheduler.time.time", return_value=stamp+86400):
                 self.assertTrue(run_one(path,collector))
             stamp = int(datetime.fromisoformat(read_audits(path,token,site)[0]["checked_at"]).timestamp())
+            # SQLite rounds fractional seconds in strftime; use an exact boundary fixture.
+            with closing(connect_history(path)) as db, db:
+                db.execute("UPDATE customer_audits SET checked_at=? WHERE id=(SELECT MAX(id) FROM customer_audits WHERE site_id=?)", (datetime.fromtimestamp(stamp, timezone.utc).isoformat(), site))
             with patch("audit_scheduler.time.time", return_value=stamp+604799):
                 self.assertFalse(run_one(path,collector))
             with patch("audit_scheduler.time.time", return_value=stamp+604800):

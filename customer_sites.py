@@ -6,6 +6,7 @@ from contextlib import closing
 from urllib.parse import urlsplit, urlunsplit
 from accounts import connect_accounts
 from sessions import session_account
+from entitlements import site_limit
 
 MAX_SITES = 5
 
@@ -57,7 +58,7 @@ def add_site(path, token, url, require_approval=False):
             from pilot_policy import approved
             if not approved(db, account, url):
                 raise ValueError("Website not approved for this account")
-        if db.execute("SELECT COUNT(*) FROM customer_sites WHERE account_id=?", (account,)).fetchone()[0] >= MAX_SITES:
+        if db.execute("SELECT COUNT(*) FROM customer_sites WHERE account_id=?", (account,)).fetchone()[0] >= site_limit(db, account):
             raise ValueError("Website limit reached")
         db.execute("INSERT INTO customer_sites VALUES (?,?,?)", (site_id, account, url))
     return site_id
